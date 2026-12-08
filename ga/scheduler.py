@@ -63,6 +63,7 @@ class GAParams:
     pen_qos: float
     pen_overflow: float
     pen_battery: float
+    mutation_mode: str = "rate"       # "rate" = mutation_rate; "inv_n" = 1/N (GA lai, ga.hybrid.mutation = "1/N")
 
     @classmethod
     def from_cfg(cls, cfg: dict) -> "GAParams":
@@ -70,6 +71,9 @@ class GAParams:
         if g["crossover"] not in ("one_point", "uniform"):
             raise ValueError(f"ga.crossover phải là one_point|uniform, nhận {g['crossover']!r}")
         tl = g.get("time_limit_s")
+        mut = (g.get("hybrid") or {}).get("mutation")
+        if mut not in (None, "rate", "1/N"):
+            raise ValueError(f"ga.hybrid.mutation phải là null|rate|1/N, nhận {mut!r}")
         return cls(
             population=int(g["population"]),
             generations=int(g["generations"]),
@@ -83,6 +87,7 @@ class GAParams:
             pen_qos=float(g["penalty"]["qos_violation"]),
             pen_overflow=float(g["penalty"]["queue_overflow"]),
             pen_battery=float(g["penalty"]["low_battery"]),
+            mutation_mode="inv_n" if mut == "1/N" else "rate",
         )
 
 
@@ -294,8 +299,11 @@ class GAResult:
 
 
 def run_ga(evaluator: FitnessEvaluator, rng: np.random.Generator,
-           params: GAParams | None = None) -> GAResult:
-    """GA vector hóa: tournament, crossover một điểm/đồng đều, đột biến đổi chỉ số, elitism."""
+           params: GAParams | None = None, init: list[np.ndarray] | None = None) -> GAResult:
+    """GA vector hóa: tournament, crossover một điểm/đồng đều, đột biến đổi chỉ số, elitism.
+
+    `init`: cá thể gieo thêm vào quần thể đầu (GA lai: nghiệm tham lam), đặt sau cá thể "đường ngắn
+    nhất" và cá thể "giữ đường hiện tại" (nếu có). Không có `init` ⇒ trùng từng bit với GA cũ."""
     t0 = time.perf_counter()
     p = params or evaluator.params
     n_cand = evaluator.n_cand
@@ -313,6 +321,11 @@ def run_ga(evaluator: FitnessEvaluator, rng: np.random.Generator,
     cur = getattr(evaluator, "current_idx", None)
     if cur is not None:                    # chỉ khi ga.reroute_penalty > 0: thêm cá thể "giữ đường hiện tại"
         pop[1 if P > 1 and p.seed_shortest else 0] = np.where(cur >= 0, cur, 0)
+    if init:
+        k0 = int(p.seed_shortest) + int(cur is not None)
+        for j, g in enumerate(init[: max(P - k0, 0)]):
+            pop[k0 + j] = np.minimum(np.asarray(g, dtype=np.int64), n_cand - 1)
+    mut_rate = 1.0 / max(N, 1) if p.mutation_mode == "inv_n" else p.mutation_rate
     fit = evaluator.evaluate(pop)
     b = int(np.argmin(fit))
     best, best_fit = pop[b].copy(), float(fit[b])
@@ -342,7 +355,7 @@ def run_ga(evaluator: FitnessEvaluator, rng: np.random.Generator,
         child = np.where(do_cx[:, None] & ~mask, B, A)
 
         # mutation: mỗi gen đổi sang chỉ số ngẫu nhiên với xác suất mutation_rate
-        mut = rng.random((n_child, N)) < p.mutation_rate
+        mut = rng.random((n_child, N)) < mut_rate
         child = np.where(mut, random_genes((n_child, N)), child)
 
         pop = np.vstack([elites, child])

@@ -24,12 +24,12 @@ from typing import Any
 import numpy as np
 
 from core.types import Flow, NetworkView, Weights
+from ga.local import ORDERS, flow_order, greedy_assign, local_search, local_search_params
 from ga.scheduler import FitnessEvaluator
 from routing.candidates import CandidateGenerator
 from routing.ga_router import RouteMemory, reroute_penalty_of
 from weights.base import fill_missing
 
-ORDERS = ("rate_desc", "rate_asc", "input")
 
 
 class CandidateRouter:
@@ -96,78 +96,13 @@ class RandomKRouter(CandidateRouter):
         return np.floor(rng.random(ev.n_flows) * ev.n_cand).astype(np.int64), {}
 
 
-def flow_order(ev: FitnessEvaluator, mode: str) -> np.ndarray:
-    """Thứ tự xét luồng của Greedy: rate_desc | rate_asc | input (hòa thì giữ thứ tự đầu vào)."""
-    if mode == "rate_desc":
-        return np.argsort(-ev.rate_flow, kind="stable")
-    if mode == "rate_asc":
-        return np.argsort(ev.rate_flow, kind="stable")
-    if mode == "input":
-        return np.arange(ev.n_flows)
-    raise ValueError(f"routing_baselines.greedy.order phải là một trong {ORDERS}, nhận {mode!r}")
-
-
-def _alternatives(genes: np.ndarray, i: int, k: int) -> np.ndarray:
-    """k cá thể giống `genes`, chỉ khác gen i = 0..k−1."""
-    pop = np.repeat(genes[None, :], k, axis=0)
-    pop[:, i] = np.arange(k)
-    return pop
-
-
-def greedy_assign(ev: FitnessEvaluator, order: np.ndarray) -> np.ndarray:
-    """Gán tuần tự: luồng order[j] chọn ứng viên có J nhỏ nhất trên tập {order[0..j]}."""
-    N = ev.n_flows
-    rate0, prio0 = ev.rate_flow, ev.prio
-    genes = np.zeros(N, dtype=np.int64)
-    mask = np.zeros(N, dtype=float)
-    try:
-        for i in order:
-            mask[i] = 1.0
-            ev.rate_flow, ev.prio = rate0 * mask, prio0 * mask
-            k = int(ev.n_cand[i])
-            if k > 1:
-                genes[i] = int(np.argmin(ev.evaluate(_alternatives(genes, i, k))))
-    finally:
-        ev.rate_flow, ev.prio = rate0, prio0
-    return genes
-
-
-def local_search(ev: FitnessEvaluator, genes: np.ndarray, order: np.ndarray, max_passes: int,
-                 min_improvement: float) -> tuple[np.ndarray, int, int]:
-    """1-opt: đổi đường từng luồng nếu J toàn cục giảm > min_improvement. Trả (genes, số vòng, số lần đổi)."""
-    genes = genes.copy()
-    passes = moves = 0
-    for _ in range(max(int(max_passes), 0)):
-        changed = False
-        for i in order:
-            k = int(ev.n_cand[i])
-            if k < 2:
-                continue
-            fit = ev.evaluate(_alternatives(genes, i, k))
-            b = int(np.argmin(fit))
-            if b != genes[i] and fit[b] < fit[genes[i]] - min_improvement:
-                genes[i] = b
-                moves += 1
-                changed = True
-        passes += 1
-        if not changed:
-            break
-    return genes, passes, moves
-
-
 class GreedyKRouter(CandidateRouter):
     """Tham lam theo J (+ tùy chọn tìm kiếm cục bộ 1-opt)."""
 
     def __init__(self, cfg: dict, seed: int | None = None, local_search: bool = False) -> None:
         super().__init__(cfg, seed)
-        rb = cfg.get("routing_baselines") or {}
-        self.order_mode = str((rb.get("greedy") or {}).get("order", "rate_desc"))
-        if self.order_mode not in ORDERS:
-            raise ValueError(f"routing_baselines.greedy.order phải là một trong {ORDERS}, nhận {self.order_mode!r}")
-        ls = rb.get("local_search") or {}
+        self.order_mode, self.max_passes, self.min_improvement = local_search_params(cfg)
         self.local_search = bool(local_search)
-        self.max_passes = int(ls.get("max_passes", 20))
-        self.min_improvement = float(ls.get("min_improvement", 1e-9))
 
     def select(self, ev: FitnessEvaluator, net: NetworkView) -> tuple[np.ndarray, dict]:
         order = flow_order(ev, self.order_mode)

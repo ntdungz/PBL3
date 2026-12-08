@@ -1,0 +1,12 @@
+# Starlink lớp vỏ 1 (tham số Hypatia: ~/hypatia/paper/satellite_networks_state/main_starlink_550.py), 1584 vệ tinh.
+# Hiệu chỉnh (2026-12-08, DQ-Dijkstra, 600 s, seed 1): 80 Mbps gần như không nghẽn (tải 4 mất 0,3%);
+# 40 Mbps ⇒ DQ mất 0,95 / 6,0% gói ở tải 1 / 4 (vi phạm QoS 6,9 / 20,9%); 20 Mbps đã mất 10,8% ở tải 1.
+constellation:
+  num_planes: 72
+  sats_per_plane: 22
+  altitude_km: 550
+  inclination_deg: 53
+  phase_offset: 39            # Walker F như STR-Agent
+  raan_spread_deg: 360        # Walker-Delta
+  min_elevation_deg: 25       # Hypatia: bán kính nón 940,7 km ≈ 25°
+links: {isl_rate_mbps: 40, gsl_rate_mbps: 40}

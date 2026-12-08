@@ -5,7 +5,7 @@
 #   .venv/bin/python -m analysis.ga_ablation results/ga_ablation_telesat --fig-dir docs/figures/ga_ablation_telesat
 name: ga_ablation_telesat
 scenarios: [telesat, telesat_hotspot]
-methods: [DQ-Dijkstra, Greedy-K, Greedy-K+LS, GA-Fixed, GA-gen200]
+methods: [DQ-Dijkstra, Greedy-K, Greedy-K+LS, GA-Fixed, GA-gen200, GA-Hybrid]
 loads: [1, 2, 3, 4]
 seeds: [1, 2, 3]
 overrides:

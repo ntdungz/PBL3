@@ -1,0 +1,12 @@
+# Chòm Starlink lớp vỏ 1 của Hypatia (1584 vệ tinh, 72×22, 550 km, 53°, liên kết 40 Mbps; configs/experiments/starlink.yaml).
+# Kiểm tra trên chòm lớn nhất: GA thuần vs GA lai vs tham lam vs DQ; hàng đợi ưu tiên + intent oracle với GA lai.
+#   .venv/bin/python -m experiments.sweep configs/experiments/starlink_q.yaml
+#   .venv/bin/python -m analysis.ga_ablation results/starlink_q --fig-dir docs/figures/starlink
+name: starlink_q
+scenarios: [starlink]
+methods: [DQ-Dijkstra, Greedy-K+LS, GA-Fixed, GA-Hybrid, GA-Hybrid@Static-Prio, GA-Hybrid@Oracle-Crit]
+loads: [1, 2, 3, 4]
+seeds: [1, 2, 3]
+overrides:
+  ga: {time_limit_s: null}
+  experiment: {critical_fraction: 0.1}

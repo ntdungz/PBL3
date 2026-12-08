@@ -81,6 +81,11 @@ METHODS: dict[str, Factory] = {
     "GA-gen0": _ga_with({"generations": 0}),
     "GA-gen1": _ga_with({"generations": 1}),
     "GA-gen200": _ga_with({"generations": 200, "population": 100}),
+    # --- GA lai (memetic): từng cải tiến riêng và cả ba
+    "GA-Seed": _ga_with({"hybrid": {"seed_greedy": True}}),
+    "GA-MutN": _ga_with({"hybrid": {"mutation": "1/N"}}),
+    "GA-LS": _ga_with({"hybrid": {"local_search": True}}),
+    "GA-Hybrid": _ga_with({"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}),
 }
 
 GA_METHODS = frozenset(n for n in METHODS if n.startswith("GA-"))

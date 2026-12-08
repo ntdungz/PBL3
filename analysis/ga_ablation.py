@@ -26,8 +26,10 @@ from analysis.queue_prio import run_row as prio_row  # noqa: E402
 from experiments.methods import split_method  # noqa: E402
 
 CHAIN = ["DQ-Dijkstra", "Cand0", "Random-K", "Greedy-K", "Greedy-K+LS", "GA-gen0", "GA-gen1", "GA-Fixed", "GA-gen200"]
-PRIO = ["Greedy-K+LS@Static-Prio", "GA-Fixed@Static-Prio"]
-ORDER = CHAIN + PRIO
+HYBRID = ["GA-Seed", "GA-MutN", "GA-LS", "GA-Hybrid"]          # GA lai: từng cải tiến + cả ba
+HYBRID_PLOT = ["GA-Fixed", "GA-Seed", "GA-MutN", "GA-LS", "GA-Hybrid", "Greedy-K+LS"]
+PRIO = ["Greedy-K+LS@Static-Prio", "GA-Fixed@Static-Prio", "GA-Hybrid@Static-Prio"]
+ORDER = CHAIN + HYBRID + PRIO
 PROBE_METHODS = ["Cand0", "Random-K", "Greedy-K", "Greedy-K+LS", "GA-gen0", "GA-gen1", "GA-Fixed",
                  "GA-gen200", "GA-Fixed+LS"]
 KEY = ["scenario", "method", "load"]
@@ -155,24 +157,29 @@ def timing_table(df: pd.DataFrame) -> str:
     return "\n".join(lines) + "\n"
 
 
-def plot_chain(p: pd.DataFrame, fig_dir: Path, col: str = "score", ylabel: str = "score = mất gói + vi phạm QoS (%)") -> Path:
+def plot_chain(p: pd.DataFrame, fig_dir: Path, col: str = "score", ylabel: str = "score = mất gói + vi phạm QoS (%)",
+               k: float = 100, methods: list[str] | None = None, tag: str = "chain") -> Path | None:
+    """Đường theo chuỗi phương pháp (trục x), mỗi tải một đường; `k` = hệ số nhân (100 cho tỉ lệ, 1 cho ms)."""
     scen = scenarios_of(p)
+    chain = [m for m in (methods or CHAIN) if m in set(p.method)]
+    if len(chain) < 2:
+        return None
     fig, axes = plt.subplots(1, len(scen), figsize=(6.2 * len(scen), 4.2), sharey=True, squeeze=False)
-    chain = [m for m in CHAIN if m in set(p.method)]
     x = np.arange(len(chain))
     for ax, sc in zip(axes[0], scen):
         for i, l in enumerate(sorted(p.load.unique())):
             q = p[(p.scenario == sc) & (p.load == l)].set_index("method").reindex(chain)
-            ax.plot(x, q[col] * 100, marker="o", color=PALETTE[i % len(PALETTE)], label=f"tải {l:g}", lw=1.8)
+            ax.plot(x, q[col] * k, marker="o", color=PALETTE[i % len(PALETTE)], label=f"tải {l:g}", lw=1.8)
         ax.set_xticks(x, chain, rotation=35, ha="right", fontsize=8)
         ax.set_title(sc)
         ax.grid(alpha=0.3)
-        ax.axvline(chain.index("GA-Fixed"), color="#8c8c8c", ls=":", lw=1)
+        if "GA-Fixed" in chain:
+            ax.axvline(chain.index("GA-Fixed"), color="#8c8c8c", ls=":", lw=1)
     axes[0][0].set_ylabel(ylabel)
     axes[0][-1].legend(frameon=False, fontsize=8)
     fig.tight_layout()
     fig_dir.mkdir(parents=True, exist_ok=True)
-    out = fig_dir / f"chain_{col}.png"
+    out = fig_dir / f"{tag}_{col}.png"
     fig.savefig(out, dpi=140)
     plt.close(fig)
     return out
@@ -378,7 +385,10 @@ def main() -> None:
             md.append(metrics_table(p, sc, l))
     md.append(timing_table(df))
     figs = [plot_chain(p, fig_dir), plot_chain(p, fig_dir, "score_eq", "score_eq (%)"),
-            plot_chain(p, fig_dir, "jitter", "jitter (ms)")]
+            plot_chain(p, fig_dir, "jitter", "jitter (ms)", k=1),
+            plot_chain(p, fig_dir, methods=HYBRID_PLOT, tag="hybrid"),
+            plot_chain(p, fig_dir, "jitter", "jitter (ms)", k=1, methods=HYBRID_PLOT, tag="hybrid")]
+    figs = [f for f in figs if f is not None]
     if a.probe and Path(a.probe).exists():
         rows, flows, hist = probe_frames(a.probe)
         md += [snapshot_table(rows), convergence_table(rows), correlation_table(flows, rows)]

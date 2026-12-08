@@ -91,6 +91,11 @@ ga:
   energy_soc_floor: 0.01    # kẹp SoC dưới khi tính B_cap/B trong thành phần năng lượng
   congestion_mode: max_util # max_util (C = max mức nghẽn trên đường) | excess (tổng phần vượt ngưỡng)
   congestion_excess_threshold: null  # ngưỡng θ cho excess; null = queue.congestion_threshold
+  # hybrid:                 # GA lai (memetic), mặc định tắt hết = GA thuần; để dạng ghi chú cho config_hash không đổi
+  #   seed_greedy: false     # gieo nghiệm tham lam vào quần thể đầu (J cuối ≤ Greedy-K)
+  #   mutation: null         # null = mutation_rate; "1/N" = 1/số luồng
+  #   local_search: false    # 1-opt sau GA (tham số: routing_baselines.local_search)
+  # Phương pháp: GA-Seed, GA-MutN, GA-LS, GA-Hybrid (experiments/methods.py).
   reroute_penalty: 0.0      # cộng hệ số × [đường ≠ đường hiện tại] mỗi luồng vào fitness; 0 = tắt (như cũ)
   priority:                 # phép thử oracle ưu tiên; mặc định tắt (mọi hệ số 1)
     service: {delay_sensitive: 1.0, bandwidth_sensitive: 1.0, best_effort: 1.0}
