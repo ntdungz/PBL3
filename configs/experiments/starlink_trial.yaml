@@ -1,0 +1,11 @@
+# Phép thử khả thi quy mô lớn (2026-12-09): Starlink lớp vỏ 1 theo tham số Hypatia
+# (~/hypatia/paper/satellite_networks_state/main_starlink_550.py). CHƯA hiệu chỉnh lưu lượng/liên kết/sự cố.
+constellation:
+  num_planes: 72
+  sats_per_plane: 22          # 1584 vệ tinh
+  altitude_km: 550
+  inclination_deg: 53
+  phase_offset: 39            # Walker F như STR-Agent
+  raan_spread_deg: 360        # Walker-Delta
+  min_elevation_deg: 25       # Hypatia: bán kính nón 940,7 km ≈ 25°
+sim: {duration_s: 120}

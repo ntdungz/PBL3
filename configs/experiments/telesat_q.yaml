@@ -1,0 +1,11 @@
+# Chòm Telesat 1015: GA + hàng đợi ưu tiên + intent oracle, so với DQ-Dijkstra (như prio_q nhưng chòm khác).
+#   .venv/bin/python -m experiments.sweep configs/experiments/telesat_q.yaml
+#   .venv/bin/python -m analysis.queue_prio results/telesat_q --fig-dir docs/figures/telesat --caption "..."
+name: telesat_q
+scenarios: [telesat, telesat_hotspot]
+methods: [DQ-Dijkstra, GA-Fixed]
+queue_modes: [FIFO, Static-Prio, Oracle-Crit]
+loads: [1, 2, 3, 4]
+seeds: [1, 2, 3]
+overrides:
+  experiment: {critical_fraction: 0.1}

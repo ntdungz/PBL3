@@ -1,0 +1,8 @@
+# Kịch bản failure: sự cố hai giai đoạn kiểu CORE-LEO, co cho 66 vệ tinh (6 mặt phẳng × 11).
+# Chỉ số vệ tinh = mặt phẳng × 11 + vị trí trong mặt phẳng.
+#   Giai đoạn I  (t = 200 s): hỏng 1 vệ tinh (sat 5, mặt phẳng 0).
+#   Giai đoạn II (t = 300 s): hỏng thêm 9 vệ tinh rải trên cả 6 mặt phẳng
+#                             ⇒ tổng 10/66 ≈ 15% (CORE-LEO: ~14%). Hỏng tới hết lần chạy.
+failures:
+  - {t: 200, type: node, id: 5}
+  - {t: 300, type: node, ids: [8, 13, 18, 26, 31, 34, 39, 47, 60]}

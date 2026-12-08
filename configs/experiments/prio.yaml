@@ -1,0 +1,13 @@
+# Phép thử oracle ưu tiên: nếu tầng trên biết đúng luồng nào quan trọng và GA ưu tiên chúng, QoS của
+# nhóm đó cải thiện bao nhiêu và nhóm còn lại chịu thiệt bao nhiêu? (không cần LLM)
+# experiment.critical_fraction chỉ để ĐO nhóm 10% luồng "khẩn cấp" (cùng tập ở mọi biến thể).
+#   baseline : .venv/bin/python -m experiments.sweep configs/experiments/prio.yaml --exp prio_none
+#   ds5      : ... --exp prio_ds5 --methods GA-Fixed --set ga.priority.service.delay_sensitive=5
+#   crit10   : ... --exp prio_crit10 --methods GA-Fixed --set ga.priority.critical_fraction=0.1 ga.priority.critical_multiplier=10
+name: prio_none
+scenarios: [base]
+methods: [DQ-Dijkstra, GA-Fixed]
+loads: [2, 3, 4]
+seeds: [1, 2, 3, 4, 5]
+overrides:
+  experiment: {critical_fraction: 0.1}

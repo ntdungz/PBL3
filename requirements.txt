@@ -1,0 +1,34 @@
+# PyTorch (phụ thuộc của sentence-transformers) — cài bản CPU trước để nhẹ:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+# rồi: pip install -r requirements.txt
+
+# --- Lõi mô phỏng ---
+numpy
+networkx
+pyyaml
+pandas
+skyfield
+sgp4
+
+# --- GA ---
+pygad
+
+# --- LLM ---
+anthropic
+python-dotenv
+
+# --- RAG ---
+faiss-cpu
+sentence-transformers
+
+# --- Phân tích / test ---
+matplotlib
+pytest
+
+# --- Hypatia satgenpy (gắn vào venv qua file .pth) ---
+astropy
+ephem
+geopy
+statsmodels
+cartopy
+exputil @ git+https://github.com/snkas/exputilpy.git@v1.6

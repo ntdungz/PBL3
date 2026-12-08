@@ -1,0 +1,9 @@
+# Sweep chính Phần 1: Dijkstra vs GA. 5 tải × 6 phương pháp × 5 seed × 3 kịch bản = 450 lần chạy.
+#   .venv/bin/python -m experiments.sweep configs/experiments/phase1.yaml
+# Chạy thử nhỏ: --seeds 1 --loads 1 4
+name: phase1
+scenarios: [base, failure, hotspot]
+methods: [Min-hop, Min-delay, DQ-Dijkstra, GA-Fixed, GA-Rule, GA-Rule-Cong]
+loads: [0.5, 1, 2, 3, 4]
+seeds: [1, 2, 3, 4, 5]
+overrides: {}

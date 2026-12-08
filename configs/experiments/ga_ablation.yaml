@@ -1,0 +1,14 @@
+# Ablation: GA có thật sự cần không? Chuỗi ablation trên CÙNG ứng viên (K = 5) và CÙNG fitness.
+#   .venv/bin/python -m experiments.sweep configs/experiments/ga_ablation.yaml
+#   .venv/bin/python -m analysis.ga_ablation results/ga_ablation
+# Cand0 → Random-K → Greedy-K → Greedy-K+LS → GA-gen0 → GA-gen1 → GA-Fixed (40 thế hệ) → GA-gen200 (pop 100).
+# Hàng đợi FIFO (mặc định); thêm 2 phương pháp dưới Static-Prio để xem kết luận có giữ không.
+# time_limit_s: null ⇒ giới hạn theo số thế hệ, không phụ thuộc đồng hồ máy khi chạy song song.
+name: ga_ablation
+scenarios: [base, failure]
+methods: [DQ-Dijkstra, Cand0, Random-K, Greedy-K, Greedy-K+LS, GA-gen0, GA-gen1, GA-Fixed, GA-gen200,
+          "Greedy-K+LS@Static-Prio", "GA-Fixed@Static-Prio"]
+loads: [1, 2, 3, 4]
+seeds: [1, 2, 3, 4, 5]
+overrides:
+  ga: {time_limit_s: null}

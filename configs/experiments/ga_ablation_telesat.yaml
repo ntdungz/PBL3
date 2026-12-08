@@ -1,0 +1,12 @@
+# Ablation tầng GA trên chòm Telesat 1015 (351 vệ tinh, 27×13, 1015 km, 98,98°, liên kết 40 Mbps;
+# kịch bản đã hiệu chỉnh: configs/experiments/telesat*.yaml). Kiểm tra kết luận "Greedy-K+LS > GA-Fixed"
+# của chòm 66 có giữ khi đổi chòm sao. Không có failure (danh sách nút hỏng viết cho chòm 66).
+#   .venv/bin/python -m experiments.sweep configs/experiments/ga_ablation_telesat.yaml
+#   .venv/bin/python -m analysis.ga_ablation results/ga_ablation_telesat --fig-dir docs/figures/ga_ablation_telesat
+name: ga_ablation_telesat
+scenarios: [telesat, telesat_hotspot]
+methods: [DQ-Dijkstra, Greedy-K, Greedy-K+LS, GA-Fixed, GA-gen200]
+loads: [1, 2, 3, 4]
+seeds: [1, 2, 3]
+overrides:
+  ga: {time_limit_s: null}

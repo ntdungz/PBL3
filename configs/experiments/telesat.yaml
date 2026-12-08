@@ -1,0 +1,12 @@
+# Telesat 1015 (tham số Hypatia: ~/hypatia/paper/satellite_networks_state/main_telesat_1015.py), 351 vệ tinh.
+# Hiệu chỉnh (2026-12-09, DQ-Dijkstra, 600 s): liên kết 80 Mbps gần như không nghẽn (tải 4 mất 0,4%);
+# 40 Mbps ⇒ DQ mất 1,1 / 3,8 / 5,7 / 8,2% gói ở tải 1–4 (vi phạm QoS 7–21%); 30 Mbps đã mất 5% ở tải 1.
+constellation:
+  num_planes: 27
+  sats_per_plane: 13
+  altitude_km: 1015
+  inclination_deg: 98.98
+  phase_offset: 13            # ≈ nửa khoảng cách vệ tinh giữa hai mặt phẳng kề (như phase_diff của Hypatia)
+  raan_spread_deg: 360
+  min_elevation_deg: 10
+links: {isl_rate_mbps: 40, gsl_rate_mbps: 40}

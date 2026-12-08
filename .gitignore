@@ -1,0 +1,24 @@
+# Bí mật
+.env
+
+# Môi trường
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Output lớn
+results/*
+!results/.gitkeep
+data/kb/*
+!data/kb/.gitkeep
+llm_cache/
+logs/
+
+# Topo sinh bởi satgenpy
+topology/generated/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store

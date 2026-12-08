@@ -1,0 +1,45 @@
+# Bước 4: lưới trọng số cố định trên mô phỏng thật. GA-W:<tên> = GA với bộ trọng số đó ở mọi chu kỳ.
+# 12 bộ × 2 kịch bản × 4 tải × 3 seed = 288 lần chạy GA.
+#   .venv/bin/python -m experiments.sweep configs/experiments/sens_weights.yaml
+# Biến thể hệ số phạt: thêm --exp sens_p30 --set ga.penalty.qos_violation=30 ga.penalty.queue_overflow=30 ga.penalty.low_battery=30
+name: sens_p100
+scenarios: [base, failure]
+methods: ["GA-W:*"]
+loads: [1, 2, 3, 4]
+seeds: [1, 2, 3]
+overrides: {}
+weight_grid:
+  default: null                                   # = weights.default (GA-Fixed)
+  delay90:  {delay_sensitive: {delay: 0.9, congestion: 0.05, energy: 0.05},
+             bandwidth_sensitive: {delay: 0.9, congestion: 0.05, energy: 0.05},
+             best_effort: {delay: 0.9, congestion: 0.05, energy: 0.05}}
+  cong90:   {delay_sensitive: {delay: 0.05, congestion: 0.9, energy: 0.05},
+             bandwidth_sensitive: {delay: 0.05, congestion: 0.9, energy: 0.05},
+             best_effort: {delay: 0.05, congestion: 0.9, energy: 0.05}}
+  energy90: {delay_sensitive: {delay: 0.05, congestion: 0.05, energy: 0.9},
+             bandwidth_sensitive: {delay: 0.05, congestion: 0.05, energy: 0.9},
+             best_effort: {delay: 0.05, congestion: 0.05, energy: 0.9}}
+  balanced: {delay_sensitive: {delay: 0.34, congestion: 0.33, energy: 0.33},
+             bandwidth_sensitive: {delay: 0.34, congestion: 0.33, energy: 0.33},
+             best_effort: {delay: 0.34, congestion: 0.33, energy: 0.33}}
+  delay_cong: {delay_sensitive: {delay: 0.45, congestion: 0.45, energy: 0.1},
+               bandwidth_sensitive: {delay: 0.45, congestion: 0.45, energy: 0.1},
+               best_effort: {delay: 0.45, congestion: 0.45, energy: 0.1}}
+  cong_energy: {delay_sensitive: {delay: 0.1, congestion: 0.45, energy: 0.45},
+                bandwidth_sensitive: {delay: 0.1, congestion: 0.45, energy: 0.45},
+                best_effort: {delay: 0.1, congestion: 0.45, energy: 0.45}}
+  delay_energy: {delay_sensitive: {delay: 0.45, congestion: 0.1, energy: 0.45},
+                 bandwidth_sensitive: {delay: 0.45, congestion: 0.1, energy: 0.45},
+                 best_effort: {delay: 0.45, congestion: 0.1, energy: 0.45}}
+  svc_strict: {delay_sensitive: {delay: 0.9, congestion: 0.05, energy: 0.05},      # mỗi dịch vụ chỉ lo mục tiêu của nó
+               bandwidth_sensitive: {delay: 0.05, congestion: 0.9, energy: 0.05},
+               best_effort: {delay: 0.05, congestion: 0.05, energy: 0.9}}
+  svc_congall: {delay_sensitive: {delay: 0.5, congestion: 0.45, energy: 0.05},     # mọi dịch vụ coi trọng tránh nghẽn
+                bandwidth_sensitive: {delay: 0.1, congestion: 0.85, energy: 0.05},
+                best_effort: {delay: 0.1, congestion: 0.6, energy: 0.3}}
+  svc_swap: {delay_sensitive: {delay: 0.2, congestion: 0.6, energy: 0.2},          # đảo vai DS ↔ BW so với mặc định
+             bandwidth_sensitive: {delay: 0.7, congestion: 0.2, energy: 0.1},
+             best_effort: {delay: 0.2, congestion: 0.3, energy: 0.5}}
+  rule_cong_on: {delay_sensitive: {delay: 0.7, congestion: 0.5, energy: 0.1},      # = GA-Rule-Cong khi nghẽn (mặc định + 0,3 congestion)
+                 bandwidth_sensitive: {delay: 0.2, congestion: 0.9, energy: 0.2},
+                 best_effort: {delay: 0.2, congestion: 0.6, energy: 0.5}}

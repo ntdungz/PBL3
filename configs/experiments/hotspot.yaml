@@ -1,0 +1,6 @@
+# Kịch bản hotspot: hai thành phố gần nhau (Tokyo, Shanghai) có trọng số lưu lượng ×5
+# (cả vai trò nguồn lẫn đích) trong khoảng 120–420 s, tạo nghẽn cục bộ ở Đông Á.
+traffic:
+  hotspots:
+    - {city: Tokyo, weight: 5, t_start: 120, t_end: 420}
+    - {city: Shanghai, weight: 5, t_start: 120, t_end: 420}

@@ -1,0 +1,12 @@
+# Chi phí đổi đường ga.reroute_penalty (mặc định 0). Base, tải 2–4, 3 seed.
+# Mốc so sánh (phạt 0) = cùng phương pháp trong results/ga_ablation (cùng config trừ reroute_penalty,
+# và phạt 0 trùng từng bit với code cũ).
+#   .venv/bin/python -m experiments.sweep configs/experiments/ga_reroute.yaml --exp ga_reroute_p0.2 --set ga.reroute_penalty=0.2
+#   .venv/bin/python -m experiments.sweep configs/experiments/ga_reroute.yaml --exp ga_reroute_p1 --set ga.reroute_penalty=1.0
+name: ga_reroute
+scenarios: [base]
+methods: [Greedy-K+LS, GA-Fixed]
+loads: [2, 3, 4]
+seeds: [1, 2, 3]
+overrides:
+  ga: {time_limit_s: null}

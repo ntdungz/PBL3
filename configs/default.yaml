@@ -1,0 +1,174 @@
+# Cấu hình mặc định PBL3. File thí nghiệm trong configs/experiments/ chỉ ghi đè các khóa cần đổi.
+seed: 42
+
+sim:
+  dt_s: 1.0                 # độ dài khe thời gian
+  duration_s: 600           # tổng thời gian mô phỏng
+  decision_epoch_s: 60      # T_D: chu kỳ quyết định của tầng LLM / weight policy
+  allow_gs_transit: false   # false: engine coi đường đi qua trạm mặt đất trung gian là không hợp lệ
+
+constellation:
+  source: satgenpy          # satgenpy | walker_fallback
+  satgenpy_path: ~/hypatia/satgenpy
+  num_planes: 6
+  sats_per_plane: 11        # 66 vệ tinh (kiểu Iridium); tăng sau khi code ổn định
+  altitude_km: 780
+  inclination_deg: 86.4
+  phase_offset: 1           # Walker F: lệch pha giữa hai mặt phẳng kề = F·360/T
+  raan_spread_deg: 180      # 180 = Walker-Star (Iridium); 360 = Walker-Delta (66 vệ tinh phủ sóng thủng)
+  isl: plus_grid
+  isl_shift: 0              # +Grid: vệ tinh j nối vệ tinh j+shift ở mặt phẳng kề
+  isl_max_range_km: {intra_plane: 5000, inter_plane: 4500}   # theo CORE-LEO; ISL quá tầm bị cắt
+  isl_min_altitude_km: 80   # ISL không được cắt qua tầng khí quyển dưới 80 km (như Hypatia)
+  min_elevation_deg: 10     # góc ngẩng tối thiểu cho GSL (Iridium: 8,2°; 25° để thủng phủ sóng)
+  ground_stations: top_100  # danh sách thành phố của Hypatia
+
+links:
+  isl_rate_mbps: 80         # hiệu chỉnh: load_scale 0,5 → nhẹ, 2 → quá tải rõ
+  gsl_rate_mbps: 80
+  packet_size_bits: 12000   # L
+
+queue:
+  capacity_packets: 250     # 250 gói × 12 kb / 80 Mbps ≈ 37,5 ms chờ tối đa mỗi chặng
+  congestion_threshold: 0.7 # tỉ lệ đầy hàng đợi coi là nghẽn (liên kết → n_congested_links)
+  hot_queue_packets: 5      # vệ tinh có hàng đợi > ngưỡng này được đếm vào n_hot_sats (STR-Agent)
+  loss_iterations: 3        # số vòng lặp điểm bất động khi trừ gói đã rơi ở chặng trước
+  priority:                 # hàng đợi ưu tiên chặt; mặc định 1 lớp = FIFO như cũ
+    n_classes: 1            # số lớp (0 = cao nhất); 1 = FIFO
+    service_class: {delay_sensitive: 0, bandwidth_sensitive: 0, best_effort: 0}
+    # Bộ đệm: dùng chung capacity_packets cho mọi lớp, tràn thì rơi gói mới đến của lớp thấp nhất
+    # trước (không đẩy gói đã xếp hàng ra). Lớp của luồng: request.priority ≻ info["queue_priority"]
+    # của policy (chu kỳ hiện tại) ≻ service_class.
+
+energy:
+  battery_capacity_j: 10000
+  initial_soc: 1.0
+  safe_soc: 0.2             # ngưỡng an toàn
+  tx_energy_j_per_mb: 0.1   # ≈ máy phát 8 W ở 80 Mbps
+  charge_j_per_slot: 4.0    # ≈ mức tiêu thụ trung bình mỗi vệ tinh ở load_scale 1
+
+traffic:
+  arrival_rate_per_s: 2.0   # Poisson
+  load_scale: 1.0           # nhân hệ số để quét tải
+  service_mix:
+    delay_sensitive: 0.3
+    bandwidth_sensitive: 0.3
+    best_effort: 0.4
+  services:
+    # size_mb: kích thước TB (megabit) ⇒ thời gian sống TB = size_mb / rate_mbps = 30 s cho cả 3 loại
+    delay_sensitive:     {rate_mbps: 2,  max_delay_ms: 100, size_mb: 60}
+    bandwidth_sensitive: {rate_mbps: 20, max_loss: 0.01,    size_mb: 600}
+    best_effort:         {rate_mbps: 5,                     size_mb: 150}
+  flow_size_mb: {mean: 150, dist: exponential, min_slots: 1}  # megabit; mean dùng khi dịch vụ không có size_mb
+  cities: null              # null = mọi trạm; số N = N thành phố đông dân nhất; hoặc danh sách tên
+  hotspots: []              # ví dụ: [{city: "Tokyo", weight: 5, t_start: 0, t_end: 300}]
+
+failures: []                # ví dụ: [{t: 300, type: node, id: 12}]; link: {t, type: link, id: [3, 4]}; tùy chọn until
+# Mẫu sự cố hai giai đoạn kiểu CORE-LEO (đặt trong configs/experiments/):
+#   - {t: 300, type: node, id: 5}                          # I: hỏng 1 nút
+#   - {t: 360, type: node, ids: [4, 10, 16, 18, 32, ...]}  # II: ~14% số nút, rải nhiều mặt phẳng
+
+candidates:
+  k: 5
+  ksp_k: 3                  # số đường tối đa lấy từ K-shortest-paths (bước 1)
+  congestion_penalty: 3.0   # hệ số tăng trọng số cạnh nghẽn khi tìm đường thay thế
+  congestion_rounds: 2      # số vòng né nghẽn (bước 2)
+  max_congested_edges: 50   # chỉ xét nhóm cạnh nghẽn nhất (≥ queue.congestion_threshold)
+  noise_std: 0.1            # nhiễu nhân tính lên trọng số cạnh (bước 3)
+  max_noise_tries: 20       # số lần thử nhiễu tối đa để đủ K đường khác nhau
+
+ga:
+  population: 50
+  generations: 40
+  crossover: uniform        # one_point | uniform
+  crossover_rate: 0.8
+  mutation_rate: 0.1
+  tournament_size: 3
+  elitism: 2
+  seed_shortest: true       # cá thể khởi tạo đầu tiên = mọi luồng đi ứng viên 0 (đường DQ ngắn nhất)
+  time_limit_s: 5.0         # giới hạn thời gian mỗi lần route() (gồm sinh ứng viên); null = không giới hạn
+  horizon_s: null           # khoảng thời gian tính năng lượng/pin; null = sim.decision_epoch_s
+  energy_soc_floor: 0.01    # kẹp SoC dưới khi tính B_cap/B trong thành phần năng lượng
+  congestion_mode: max_util # max_util (C = max mức nghẽn trên đường) | excess (tổng phần vượt ngưỡng)
+  congestion_excess_threshold: null  # ngưỡng θ cho excess; null = queue.congestion_threshold
+  reroute_penalty: 0.0      # cộng hệ số × [đường ≠ đường hiện tại] mỗi luồng vào fitness; 0 = tắt (như cũ)
+  priority:                 # phép thử oracle ưu tiên; mặc định tắt (mọi hệ số 1)
+    service: {delay_sensitive: 1.0, bandwidth_sensitive: 1.0, best_effort: 1.0}
+    critical_fraction: 0.0  # tỉ lệ luồng "khẩn cấp" (chọn tất định theo crc32(flow.id))
+    critical_multiplier: 1.0
+  penalty:                  # hạ 100 → 10 (GA-Fixed không đổi trong phạm vi nhiễu, phạt bớt lấn át trọng số)
+    qos_violation: 10.0
+    queue_overflow: 10.0
+    low_battery: 10.0
+
+routing_baselines:          # baseline gán đơn giản trên cùng ứng viên + fitness (routing/simple_assign.py)
+  greedy:
+    order: rate_desc        # thứ tự xét luồng: rate_desc | rate_asc | input
+  local_search:             # chỉ cho Greedy-K+LS: đổi đường từng luồng (1-opt) tới khi hết cải thiện
+    max_passes: 20
+    min_improvement: 1.0e-9
+
+weights:
+  w_min: 0.05
+  w_max: 0.9
+  default:                  # dùng cho FixedWeights và khi LLM fallback
+    delay_sensitive:     {delay: 0.7, congestion: 0.2, energy: 0.1}
+    bandwidth_sensitive: {delay: 0.2, congestion: 0.6, energy: 0.2}
+    best_effort:         {delay: 0.2, congestion: 0.3, energy: 0.5}
+
+rule_based:                 # luật Reflection của STR-Agent
+  q_hot: 5                  # nghẽn nặng nếu queue_mean >= q_hot ...
+  n_hot_ratio: 0.032        # ... hoặc n_hot_sats >= n_hot_ratio * số vệ tinh (bài gốc: 50/1584)
+  history_epochs: 3         # cửa sổ lịch sử để so độ trễ mỗi chặng
+
+rule_cong:                  # GA-Rule-Cong: nghẽn thì tăng trọng số congestion cho mọi dịch vụ
+  q_hot: 5                  # cùng cách phát hiện nghẽn với rule_based
+  n_hot_ratio: 0.032
+  load_ratio: null          # tùy chọn: thêm điều kiện load_ratio >= ngưỡng; null = không dùng
+  congestion_boost: 0.3     # cộng vào congestion (trên bộ mặc định) rồi normalize_weights
+
+knn:
+  top_k: 3                  # dùng chung kho và bộ truy xuất với rag
+
+llm:                        # tầng LLM (llm/, weights/llm_policy.py)
+  provider: anthropic       # anthropic | ollama
+  model: claude-opus-5-5
+  effort: medium            # output_config.effort: low|medium|high|xhigh|max (Opus 5.5 luôn có thinking)
+  fallbacks: default        # fallback phía server khi refusal ("default" | null = tắt)
+  structured_output: true   # JSON qua output_config.format (schema); false = chỉ parse chặt
+  prompt_caching: true      # cache_control cho system prompt cố định
+  ollama_url: http://localhost:11434
+  ollama_model: llama3.1
+  timeout_s: 60
+  max_retries: 2            # retry của SDK (không tự viết vòng lặp)
+  max_tokens: 8000          # gồm cả token thinking; không stream nên giữ < 16000
+  cache: true               # luôn bật: chạy lại tái lập được (Opus 5.5 không cho đặt temperature)
+  cache_dir: llm_cache
+  log_dir: logs             # logs/llm_calls.jsonl
+  log_text: true            # lưu nguyên văn prompt + phản hồi trong log
+  max_prompt_tokens: 2500   # giới hạn ước lượng của user prompt (vượt thì cắt bớt mục phụ)
+  prompt:
+    max_sample_requests: 5  # số yêu cầu tiêu biểu đưa vào prompt khi use_intent
+    max_text_chars: 200     # cắt câu gốc của mỗi yêu cầu
+    max_desc_chars: 300     # cắt mô tả của mỗi kinh nghiệm RAG
+  control_priority: false   # true: LLM xuất thêm queue_priority (bật khi phép thử C2 xác nhận có tác dụng)
+  call_mode: every_epoch    # every_epoch | on_anomaly (chỉ gọi khi bất thường, như CORE-LEO)
+  anomaly:                  # ngưỡng bất thường cho on_anomaly (null = bỏ qua)
+    min_congested_links: 1
+    min_failed_nodes: 1
+    min_loss_rate: 0.02
+    min_load_ratio: null
+  intent:
+    few_shot: false
+    max_workers: 4          # số lời gọi song song khi parse theo lô
+    max_text_chars: 1000
+
+rag:
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  index: faiss
+  top_k: 3
+  kb_dir: data/kb
+  rules_file: rag/rules.md
+
+reflection:
+  history_epochs: 3

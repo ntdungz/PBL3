@@ -1,0 +1,14 @@
+# Hàng đợi ưu tiên chặt + oracle.
+#   .venv/bin/python -m experiments.sweep configs/experiments/prio_q.yaml
+#   .venv/bin/python -m analysis.queue_prio results/prio_q
+# Chế độ (experiments/methods.py, QUEUE_MODES): FIFO; Static-Prio (ds=0, bw=1, be=2, baseline viết tay);
+# Oracle-Crit (10% luồng khẩn cấp thật = lớp 0, các dịch vụ dời xuống 1 lớp); Wrong-Prio (be=0, ds=2);
+# Map:<ds><bw><be> = bản đồ dịch vụ → lớp tĩnh khác, cho Best-Static (chọn tốt nhất hậu nghiệm).
+name: prio_q
+scenarios: [base, failure, hotspot]
+methods: [DQ-Dijkstra, GA-Fixed]
+queue_modes: [FIFO, Static-Prio, Oracle-Crit, Wrong-Prio, "Map:021", "Map:102", "Map:001", "Map:011"]
+loads: [1, 2, 3, 4]
+seeds: [1, 2, 3, 4, 5]
+overrides:
+  experiment: {critical_fraction: 0.1}     # chỉ để đo nhóm khẩn cấp; chỉ Oracle-Crit dùng nó để gán lớp

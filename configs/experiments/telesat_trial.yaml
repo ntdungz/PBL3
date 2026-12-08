@@ -1,0 +1,11 @@
+# Phép thử khả thi quy mô lớn (2026-12-09): Telesat 1015 theo tham số Hypatia
+# (~/hypatia/paper/satellite_networks_state/main_telesat_1015.py). CHƯA hiệu chỉnh lưu lượng/liên kết/sự cố.
+constellation:
+  num_planes: 27
+  sats_per_plane: 13          # 351 vệ tinh
+  altitude_km: 1015
+  inclination_deg: 98.98
+  phase_offset: 13            # ≈ nửa khoảng cách vệ tinh giữa hai mặt phẳng kề (như phase_diff của Hypatia)
+  raan_spread_deg: 360        # Walker-Delta (Hypatia trải RAAN 360°)
+  min_elevation_deg: 10
+sim: {duration_s: 120}
