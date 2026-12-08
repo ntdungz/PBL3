@@ -156,7 +156,7 @@ llm:                        # tầng LLM (llm/, weights/llm_policy.py)
     max_sample_requests: 5  # số yêu cầu tiêu biểu đưa vào prompt khi use_intent
     max_text_chars: 200     # cắt câu gốc của mỗi yêu cầu
     max_desc_chars: 300     # cắt mô tả của mỗi kinh nghiệm RAG
-  control_priority: false   # true: LLM xuất thêm queue_priority (bật khi phép thử C2 xác nhận có tác dụng)
+  control_priority: false   # true: LLM xuất thêm queue_priority (bật khi phép thử hàng đợi ưu tiên xác nhận có tác dụng)
   call_mode: every_epoch    # every_epoch | on_anomaly (chỉ gọi khi bất thường, như CORE-LEO)
   anomaly:                  # ngưỡng bất thường cho on_anomaly (null = bỏ qua)
     min_congested_links: 1

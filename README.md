@@ -53,7 +53,7 @@ Nguyên tắc:
 | Chòm sao | Walker cấu hình được. Mặc định 6×11 = 66 vệ tinh, 780 km, 86,4°, **Walker-Star** (Walker-Delta với 66 vệ tinh mất sóng 34% thời gian, Star chỉ 0,4%). Có sẵn config Telesat 1015 (351 vệ tinh) và Starlink lớp vỏ 1 |
 | Topo | satgenpy của Hypatia (TLE + SGP4), dự phòng bằng quỹ đạo Kepler; ISL dạng +Grid, GSL theo góc ngẩng ≥ 10° |
 | Độ trễ mỗi chặng | `d/c + L/R + L·Q/R` (lan truyền + truyền + chờ hàng đợi) |
-| Liên kết, hàng đợi | 80 Mbps, 250 gói, tràn thì mất gói; FIFO hoặc ưu tiên chặt nhiều lớp |
+| Liên kết, hàng đợi | 80 Mbps (Telesat, Starlink: 40 Mbps, hiệu chỉnh để có nghẽn), 250 gói, tràn thì mất gói; FIFO hoặc ưu tiên chặt nhiều lớp |
 | Lưu lượng | Poisson giữa các cặp thành phố lớn, 3 loại dịch vụ: `delay_sensitive` (DS), `bandwidth_sensitive` (BW), `best_effort` (BE); có vùng nóng |
 | Năng lượng | Pin mỗi vệ tinh, tiêu thụ khi truyền, sạc đều mỗi khe, ngưỡng an toàn |
 | Sự cố | Hai giai đoạn: hỏng 1 vệ tinh, sau đó hỏng đồng loạt ~14% số vệ tinh |
@@ -65,6 +65,7 @@ Chỉ số đo: độ trễ, jitter, tỉ lệ mất gói (tách do tràn hàng 
 
 - **Đường ứng viên:** K = 5 đường mỗi luồng (K đường ngắn nhất theo độ trễ, tìm lại sau khi tăng trọng số cạnh nghẽn có tính tải dự kiến, thêm biến thể nhiễu).
 - **GA:** nhiễm sắc thể là mảng chỉ số đường. Fitness = Σ w[s]·(trễ, nghẽn, năng lượng) đã chuẩn hóa + phạt (vi phạm QoS, tràn hàng đợi, pin dưới ngưỡng); tải được ước lượng bằng mô hình M/M/1. Cài bằng numpy vector hóa (50 luồng ~0,13 s).
+- **GA lai (`GA-Hybrid`):** GA ở trên thêm ba cải tiến: gieo nghiệm tham lam vào quần thể đầu (nhờ giữ cá thể tốt nhất nên không bao giờ kém tham lam), đột biến 1/N, và tìm kiếm cục bộ 1-opt trên lời giải cuối. Bật bằng khóa `ga.hybrid` hoặc dùng tên phương pháp.
 - **Baseline:** Min-hop, Min-delay, DQ-Dijkstra (Dijkstra có tính hàng đợi), và các bộ gán đơn giản trên cùng ứng viên: Cand0, Random-K, Greedy-K, Greedy-K + tìm kiếm cục bộ (LS).
 
 ---
@@ -77,7 +78,7 @@ configs/         default.yaml (mọi tham số) + experiments/*.yaml (mỗi thí
 topology/        sinh topo bằng satgenpy hoặc Walker dự phòng; cache .npz
 sim/             mạng theo khe, lưu lượng, hàng đợi (FIFO/ưu tiên), năng lượng, sự cố, metrics, engine
 routing/         Dijkstra (3 biến thể), đường ứng viên, mô hình tải, GARouter, bộ gán đơn giản
-ga/              GA vector hóa + bench
+ga/              GA vector hóa, tham lam + tìm kiếm cục bộ (GA lai), bench
 weights/         bộ sinh trọng số: Fixed, RuleBased, RuleCong, LLMWeights
 llm/             client (Anthropic/Ollama, cache), prompts, guardrails, intent, demo
 rag/             kho câu mẫu / kinh nghiệm (đang làm)
@@ -96,7 +97,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env          # điền ANTHROPIC_API_KEY nếu dùng tầng LLM
 
-.venv/bin/python -m pytest tests -q                       # ~285 test, ~45 s
+.venv/bin/python -m pytest tests -q                       # ~313 test, ~45 s
 .venv/bin/python -m sim.smoke --load 0.5 1 2              # mô phỏng nhanh
 .venv/bin/python -m experiments.run --method GA-Fixed --load 2 --seed 1 --scenario failure
 .venv/bin/python -m experiments.sweep configs/experiments/phase1.yaml   # quét nhiều phương pháp × tải × seed
@@ -131,11 +132,13 @@ Mọi số liệu dưới đây lấy từ mô phỏng, trung bình 5 seed, so s
 |---|---|---|---|---|---|
 | DQ-Dijkstra | 24,4 | 37,8 | 49,6 | 52,5 | 63,8 |
 | GA-Fixed | 6,5 | 21,6 | 40,1 | 42,8 | 58,2 |
-| **Greedy-K + LS** | **5,6** | **18,4** | **35,1** | **39,2** | **54,1** |
+| Greedy-K + LS | 5,6 | 18,4 | 35,1 | 39,2 | 54,1 |
+| **GA lai (GA-Hybrid)** | 5,7 | **17,7** | 35,2 | **39,0** | **54,0** |
 
 - Cùng K = 5 ứng viên và cùng fitness, gán tham lam + tìm kiếm cục bộ tốt hơn GA 0,9–5,0 điểm ở mọi ô tải ≥ 2 (t từ −2,8 đến −21), với cả hàng đợi FIFO lẫn ưu tiên.
 - Lời giải GA chưa hội tụ: chạy 1-opt tiếp từ lời giải GA làm 66% số luồng đổi đường. GA chạy lâu hơn (200 thế hệ) chỉ cải thiện 0,5–1,5 điểm.
 - Chọn ứng viên ngẫu nhiên thì kém cả Dijkstra. Như vậy cái quyết định là **gán có xét tương tác tải**.
+- **GA lai sửa được điểm yếu của GA:** thắng GA thuần 0,8–4,9 điểm với hàng đợi FIFO và 0,4–4,2 điểm với Static-Prio (t từ −3,3 đến −90), jitter giảm 0,8–2,3 ms; ngang Greedy-K + LS (thấp hơn ở 12/16 ô, trung bình ~0,2 điểm, từng ô không có ý nghĩa thống kê). Trong ba cải tiến, tìm kiếm cục bộ đóng góp nhiều nhất, gieo nghiệm tham lam thứ hai, đột biến 1/N ít nhất. Thời gian chọn đường 0,14–1,5 s mỗi đầu chu kỳ.
 
 ### 4.3. Trọng số chọn đường gần như không có đòn bẩy
 
@@ -165,7 +168,24 @@ GA-Fixed, trung bình 5 seed (%):
 - Đổi bản đồ dịch vụ → lớp theo tình huống chỉ lợi ≤ 1 điểm; gán sai (Wrong-Prio) hại rõ (+2 đến +15 điểm). Vì vậy intent chỉ được phép **nâng** một luồng lên lớp khẩn cấp.
 - Kết luận lặp lại trên chòm sao lớn **Telesat 1015 (351 vệ tinh)**: GA thắng DQ, Static-Prio gần như xóa vi phạm của DS, Oracle-Crit giảm vi phạm nhóm khẩn cấp từ 8,3% xuống 0,8% ở tải 4.
 
-### 4.5. Hạ tầng LLM
+### 4.5. Kết luận đứng vững trên ba chòm sao (Starlink lớp vỏ 1, 72 lần chạy)
+
+Chòm Starlink lớp vỏ 1 theo tham số của Hypatia: 72×22 = 1584 vệ tinh, 550 km, 53°, góc ngẩng 25°, 100 trạm mặt đất, liên kết 40 Mbps (80 Mbps gần như không nghẽn). Trung bình 3 seed, score (%):
+
+| Phương pháp | tải 1 | tải 2 | tải 3 | tải 4 |
+|---|---|---|---|---|
+| DQ-Dijkstra | 6,5 | 14,0 | 21,5 | 27,1 |
+| GA-Fixed | 1,6 | 3,8 | 8,1 | 12,4 |
+| Greedy-K + LS | 1,5 | 3,9 | 6,9 | 11,2 |
+| GA lai | 1,5 | 3,6 | 7,3 | 10,9 |
+| GA lai + Static-Prio | 1,2 | 2,5 | 4,2 | **7,0** |
+
+- Gán trên ứng viên vượt xa DQ-Dijkstra: ở tải 4 score 10,9% so với 27,1%, độ trễ 61 ms so với 101 ms.
+- GA lai thắng GA thuần ở tải cao (−0,8 điểm ở tải 3, −1,5 ở tải 4, t = −4,1), ngang Greedy-K + LS (chênh dưới 0,4 điểm).
+- Hàng đợi ưu tiên vẫn là đòn bẩy lớn nhất (tải 4: score 10,9 → 7,0, jitter 8,1 → 3,9 ms). Oracle-Crit giảm vi phạm QoS của nhóm khẩn cấp từ 5,2% (Static-Prio) xuống 1,5% ở tải 4, các luồng còn lại chỉ chịu thêm 0,6 điểm.
+- Cùng với chòm 66 vệ tinh và Telesat 1015 (351 vệ tinh), các kết luận chính giữ nguyên khi đổi chòm sao. Hình: `docs/figures/starlink/`.
+
+### 4.6. Hạ tầng LLM
 
 Đã có code và test (dùng client giả, chưa gọi API thật): client Anthropic/Ollama có cache, prompts, guardrails, bộ phân tích intent (`IntentParser`, `annotate_flows`, `evaluate_intents`), `LLMWeights` (± RAG, ± intent, ± reflection) và công cụ xem trước prompt.
 
@@ -174,12 +194,13 @@ GA-Fixed, trung bình 5 seed (%):
 - Mô phỏng mức luồng theo khe 1 s: hàng đợi gần như nhị phân (rỗng hoặc đầy) vì một khe phục vụ ~6 667 gói so với dung lượng 250. Không đo được đảo thứ tự gói.
 - GA và bộ gán tham lam tối ưu trên mô hình M/M/1 tải trung bình, mô hình này không biết lớp ưu tiên.
 - Lớp DS chưa có ràng buộc mất gói, nên DS mất nhiều gói vẫn có thể "đạt QoS". Báo cáo dùng thêm `score_eq` (mỗi dịch vụ có trọng số ngang nhau).
+- Starlink mới chạy kịch bản cơ bản với 3 seed (danh sách nút hỏng hiện viết cho chòm 66). Trên chòm này, sinh đường ứng viên (networkx) chiếm phần lớn thời gian định tuyến: tới vài chục giây mỗi đầu chu kỳ ở tải 4, vẫn kịp với chu kỳ 60 s nhưng cần tối ưu.
 
 ---
 
 ## 5. Hướng giải quyết tiếp theo
 
-1. **Chốt tầng dưới.** Thay GA bằng bộ gán có xét tải tốt hơn: Greedy-K + LS, hoặc GA lai (gieo nghiệm tham lam vào quần thể + tìm kiếm cục bộ). Chạy lại các baseline bằng bộ gán mới, và đo lại lưới trọng số để khẳng định kết luận 4.3. Chốt cấu hình baseline mặc định (Static-Prio) và thêm ràng buộc mất gói cho DS.
+1. **Chốt tầng dưới.** Đã có GA lai (mục 4.2, 4.5). Còn lại: bật GA lai làm mặc định, chạy lại các baseline bằng bộ gán mới, đo lại lưới trọng số với GA lai để khẳng định kết luận 4.3. Chốt cấu hình baseline mặc định (Static-Prio) và thêm ràng buộc mất gói cho DS.
 2. **Tầng intent (trọng tâm).** LLM đọc yêu cầu ngôn ngữ tự nhiên → `ServiceRequest`, gán `priority = 0` cho luồng khẩn cấp. Đo theo sàn và trần:
    - sàn: Static-Prio (không có intent); trần: Oracle-Crit;
    - đóng góp của LLM = phần khoảng cách giữa sàn và trần lấy lại được;
@@ -187,7 +208,7 @@ GA-Fixed, trung bình 5 seed (%):
 3. **Dữ liệu intent.** Xây `data/intents/` (câu yêu cầu có nhãn, nhóm kiểm tra nhãn tập test), có cả câu "gấp" nhưng không khẩn cấp để đo precision. Độ chính xác tính khi đúng cả nguồn, đích và loại dịch vụ, cộng precision/recall của nhãn khẩn cấp; so sánh zero-shot và few-shot.
 4. **RAG.** Kho câu mẫu có nhãn (FAISS + `all-MiniLM-L6-v2`) làm few-shot động, tách tập xây kho khỏi tập test. So sánh then chốt: LLM + RAG với KNN trên cùng kho.
 5. **Thí nghiệm đầy đủ và ablation.** Nhiều seed, nhiều mức tải, kịch bản sự cố và vùng nóng. Báo cáo cả cái giá: lớp thấp bị thiệt, độ trễ và chi phí gọi LLM, tác hại khi gán nhầm. LLM thua ở kịch bản nào vẫn báo cáo.
-6. **Tùy chọn.** Thí nghiệm quy mô lớn (Starlink), kiểm chứng mức gói bằng ns-3 (Hypatia ns3-sat-sim), demo: gõ yêu cầu → luồng được gán ưu tiên → QoS thay đổi.
+6. **Tùy chọn.** Tăng tốc sinh đường ứng viên cho chòm lớn, thêm kịch bản sự cố và vùng nóng cho Starlink, kiểm chứng mức gói bằng ns-3 (Hypatia ns3-sat-sim), demo: gõ yêu cầu → luồng được gán ưu tiên → QoS thay đổi.
 7. Báo cáo, slide, demo.
 
 ---
