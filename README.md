@@ -1,4 +1,7 @@
-# PBL3 — Định tuyến QoS cho mạng vệ tinh LEO kết hợp AI/LLM
+# PBL3 — Nâng cao chất lượng mạng truyền thông cho mạng vệ tinh kết hợp ứng dụng AI/LLM
+
+**Tên đề tài chính thức:** Nâng cao chất lượng mạng truyền thông cho mạng vệ tinh kết hợp ứng dụng AI/LLM.
+**Hướng tiếp cận:** định tuyến QoS cho mạng vệ tinh LEO bằng khung hai tầng (tầng dưới tối ưu chọn đường, tầng trên LLM + RAG hiểu yêu cầu và trạng thái mạng).
 
 Mạng vệ tinh quỹ đạo thấp (LEO) có topo thay đổi liên tục. Tài nguyên trên vệ tinh (băng thông, hàng đợi, năng lượng) hạn chế, và lưu lượng phân bố không đều. Vì vậy định tuyến tĩnh kiểu Dijkstra khó giữ được chất lượng dịch vụ (QoS). Khi mạng quá tải còn có thêm một vấn đề: **không phải luồng nào cũng quan trọng như nhau**. Kênh cứu hộ hay y tế từ xa cần được giữ chất lượng trước một luồng đồng bộ dữ liệu, và thông tin này chỉ có trong **lời yêu cầu của người dùng**.
 
