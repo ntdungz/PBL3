@@ -1,0 +1,13 @@
+# Thực nghiệm so sánh CORE-LEO (trên tập seed test 1..3, tách khỏi seed KB 101+).
+# Chạy không LLM (nhanh):
+#   .venv/bin/python -m experiments.sweep configs/experiments/core_leo_eval.yaml --methods DQ-Dijkstra GA-Fixed GA-Rule GA-KNN
+# Chạy đầy đủ gồm LLM (cần .env API key hoặc Ollama):
+#   .venv/bin/python -m experiments.sweep configs/experiments/core_leo_eval.yaml
+name: core_leo_eval
+scenarios: [core_leo]
+methods: [DQ-Dijkstra, GA-Fixed, GA-Rule, GA-KNN, GA-LLM, GA-LLM-RAG]
+loads: [1, 2, 3]
+seeds: [1, 2, 3]
+overrides:
+  constellation: {source: walker_fallback}
+  sim: {duration_s: 600}
