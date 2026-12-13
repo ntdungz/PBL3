@@ -23,7 +23,7 @@ from typing import Any, Callable
 
 from core.critical import is_critical
 from core.types import SERVICE_TYPES, EpochRecord, Flow, Router, ServiceRequest, WeightPolicy, Weights
-from rag import KBRetriever
+from rag import make_retriever
 from routing.dijkstra import MinDelayDijkstra, MinHopDijkstra, QueueAwareDijkstra
 from routing.ga_router import GARouter
 from routing.simple_assign import Cand0Router, GreedyKRouter, RandomKRouter
@@ -94,14 +94,14 @@ METHODS: dict[str, Factory] = {
     "GA-LLM": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(cfg, use_rag=False, use_reflection=False)),
     "GA-LLM-Refl": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(cfg, use_rag=False, use_reflection=True)),
     "GA-LLM-RAG": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(
-        cfg, use_rag=True, use_reflection=True, retriever=KBRetriever.from_cfg(cfg))),
+        cfg, use_rag=True, use_reflection=True, retriever=make_retriever(cfg))),
     "GA-Hybrid-KNN": lambda cfg, seed: (
         GARouter(deep_merge(cfg, {"ga": {"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}}), seed=seed),
         KNNWeights(cfg),
     ),
     "GA-Hybrid-LLM-RAG": lambda cfg, seed: (
         GARouter(deep_merge(cfg, {"ga": {"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}}), seed=seed),
-        LLMWeights(cfg, use_rag=True, use_reflection=True, retriever=KBRetriever.from_cfg(cfg)),
+        LLMWeights(cfg, use_rag=True, use_reflection=True, retriever=make_retriever(cfg)),
     ),
 }
 

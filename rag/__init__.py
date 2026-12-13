@@ -101,4 +101,15 @@ class KBRetriever:
         return [it for it, _ in self.retrieve_with_scores(state, k)]
 
 
-__all__ = ["KBRetriever", "STATE_NUM_KEYS", "load_kb_entries", "state_to_vector"]
+def make_retriever(cfg: dict):
+    """Tạo bộ truy xuất theo `rag.index` ('faiss' mặc định | 'qdrant')."""
+    kind = str((cfg.get("rag") or {}).get("index", "faiss")).lower()
+    if kind == "faiss":
+        return KBRetriever.from_cfg(cfg)
+    if kind == "qdrant":
+        from rag.qdrant_store import QdrantRetriever
+        return QdrantRetriever.from_cfg(cfg)
+    raise ValueError(f"rag.index không hỗ trợ: {kind!r} (chọn faiss | qdrant)")
+
+
+__all__ = ["KBRetriever", "STATE_NUM_KEYS", "load_kb_entries", "make_retriever", "state_to_vector"]

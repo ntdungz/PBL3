@@ -19,6 +19,7 @@ python-dotenv
 
 # --- RAG ---
 faiss-cpu
+qdrant-client
 sentence-transformers
 
 # --- Phân tích / test ---

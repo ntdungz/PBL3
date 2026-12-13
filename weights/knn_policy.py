@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from core.types import SERVICE_TYPES, WEIGHT_KEYS, EpochRecord, ServiceRequest, Weights
-from rag import KBRetriever
+from rag import KBRetriever, make_retriever
 from weights.base import default_weights, fill_missing, normalize_weights
 
 
@@ -13,7 +13,7 @@ class KNNWeights:
 
     def __init__(self, cfg: dict, retriever: KBRetriever | None = None, *, top_k: int | None = None) -> None:
         self.cfg = cfg
-        self.retriever = retriever if retriever is not None else KBRetriever.from_cfg(cfg)
+        self.retriever = retriever if retriever is not None else make_retriever(cfg)
         self.top_k = int(top_k if top_k is not None else (cfg.get("knn") or {}).get("top_k", 3))
         self._default = normalize_weights(default_weights(cfg), cfg)
 
