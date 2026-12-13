@@ -12,6 +12,7 @@ results/*
 !results/.gitkeep
 data/kb/*
 !data/kb/.gitkeep
+!data/kb/*.jsonl
 llm_cache/
 logs/
 
