@@ -27,9 +27,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from core.types import (
-    SERVICE_TYPES, EpochRecord, Flow, Router, Weights, WeightPolicy, gs_node, is_gs,
+    SERVICE_TYPES, EpochRecord, Flow, Router, Weights, WeightPolicy, gs_node, is_gs, sat_node,
 )
-from sim.energy import EnergyModel
+from sim.energy import EnergyModel, sunlit_mask
 from sim.failures import FailureSchedule
 from sim.metrics import MetricsCollector
 from sim.network import Network
@@ -89,6 +89,7 @@ class Engine:
         self.allow_gs_transit = bool(cfg["sim"].get("allow_gs_transit", False))
         self.energy = EnergyModel(cfg, self.net.battery_j)
         self.failures = FailureSchedule(cfg)
+        self._phys_failed_nodes: set[str] = set()
         self.metrics = MetricsCollector(cfg, self.flows)
 
         self.weights: Weights | None = None
@@ -190,7 +191,13 @@ class Engine:
 
         for k, t in enumerate(times):
             t = float(t)
-            fail = self.failures.state_at(t)
+            fail_nodes, fail_links = self.failures.state_at(t)
+            self._phys_failed_nodes = fail_nodes
+            if self.energy.shutdown_soc > 0:
+                dep = {sat_node(i) for i in np.flatnonzero(self.energy.depleted_sats())}
+                fail = (fail_nodes | dep, fail_links)
+            else:
+                fail = (fail_nodes, fail_links)
             if fail != last_fail:
                 net.set_failures(*fail)
                 last_fail = fail
@@ -278,7 +285,11 @@ class Engine:
         tx_mb_sat = np.bincount(src_sat[src_sat >= 0], weights=tx_mb_entry[src_sat >= 0],
                                 minlength=net.num_sats)
         alive = net.alive_sats()
-        self.energy.step(tx_mb_sat, alive)
+        phys_alive = (np.array([n not in self._phys_failed_nodes for n in net.sat_names])
+                      if self._phys_failed_nodes else np.ones(net.num_sats, dtype=bool))
+        sunlit = (sunlit_mask(self.topo.sat_pos_m[k], self.energy.sun_dir)
+                  if self.energy.eclipse_enabled else None)
+        self.energy.step(tx_mb_sat, alive=phys_alive, sunlit=sunlit)
         if len(r_idx):
             energy_flow[r_idx] = np.bincount(res.entry_flow, weights=tx_mb_entry * self.j_per_mb,
                                              minlength=len(r_idx))
