@@ -1,0 +1,24 @@
+# Kịch bản CORE-LEO: bật vùng tối (eclipse) + ngắt vệ tinh cạn pin để tạo đánh đổi Trễ - Nghẽn - Pin.
+constellation:
+  source: walker_fallback
+
+energy:
+  battery_capacity_j: 5000
+  initial_soc: 0.85
+  safe_soc: 0.25
+  tx_energy_j_per_mb: 0.12
+  charge_j_per_slot: 6.0
+  eclipse_enabled: true
+  sun_dir: [1.0, 0.0, 0.0]
+  shutdown_soc: 0.15
+  recover_soc: 0.25
+
+traffic:
+  hotspots:
+    - {city: Tokyo, weight: 4, t_start: 60, t_end: 480}
+    - {city: Shanghai, weight: 4, t_start: 60, t_end: 480}
+
+queue:
+  priority:
+    n_classes: 3
+    service_class: {delay_sensitive: 0, bandwidth_sensitive: 1, best_effort: 2}
