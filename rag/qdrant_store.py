@@ -5,11 +5,11 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-import numpy as np
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
-from rag import STATE_NUM_KEYS, load_kb_entries, state_to_vector
+from rag import load_kb_entries
+from rag.vectorizer import StateVectorizer
 
 STATS_FILE = "scaler_stats.json"
 
@@ -33,8 +33,7 @@ class QdrantRetriever:
             self.client = QdrantClient(path=str(self.path))
         else:
             self.client = QdrantClient(":memory:")
-        self._mean: np.ndarray | None = None
-        self._std: np.ndarray | None = None
+        self._vec = StateVectorizer()
         self._load_stats()
 
     def _stats_path(self) -> Path | None:
@@ -42,36 +41,21 @@ class QdrantRetriever:
 
     def _save_stats(self) -> None:
         sp = self._stats_path()
-        if sp is not None and self._mean is not None and self._std is not None:
-            sp.write_text(json.dumps({
-                "keys": list(STATE_NUM_KEYS),
-                "mean": self._mean.tolist(),
-                "std": self._std.tolist(),
-            }), encoding="utf-8")
+        if sp is not None and self._vec.fitted:
+            sp.write_text(json.dumps(self._vec.to_dict()), encoding="utf-8")
 
     def _load_stats(self) -> None:
         sp = self._stats_path()
         if sp is not None and sp.exists():
-            d = json.loads(sp.read_text(encoding="utf-8"))
-            self._mean = np.asarray(d["mean"], dtype=np.float32)
-            self._std = np.asarray(d["std"], dtype=np.float32)
-
-    def _transform(self, mat: np.ndarray) -> np.ndarray:
-        z = (mat - self._mean) / self._std
-        norms = np.linalg.norm(z, axis=1, keepdims=True)
-        norms = np.where(norms > 1e-12, norms, 1.0)
-        return np.asarray(z / norms, dtype=np.float32)
+            self._vec = StateVectorizer.from_dict(json.loads(sp.read_text(encoding="utf-8")))
 
     def index_items(self, items: Sequence[dict]) -> int:
         """Nạp (hoặc ghi đè) danh sách bản ghi kinh nghiệm vào collection Qdrant."""
         items = list(items)
         if not items:
             return 0
-        mat = np.vstack([state_to_vector(it.get("state") or {}) for it in items])
-        self._mean = mat.mean(axis=0)
-        self._std = np.maximum(mat.std(axis=0), 1e-6)
+        vecs = self._vec.fit_transform(items)
         self._save_stats()
-        vecs = self._transform(mat)
         if self.client.collection_exists(self.collection):
             self.client.delete_collection(self.collection)
         self.client.create_collection(
@@ -92,16 +76,16 @@ class QdrantRetriever:
         path = rc.get("qdrant_path") or (Path(rc.get("kb_dir", "data/kb")) / "qdrant_db")
         col = str(rc.get("qdrant_collection", "core_leo_kb"))
         ret = cls(url=url, path=None if url else path, collection=col)
-        if not ret.client.collection_exists(col) or ret._mean is None:
+        if not ret.client.collection_exists(col) or not ret._vec.fitted:
             entries = load_kb_entries(rc.get("kb_dir", "data/kb"))
             if entries:
                 ret.index_items(entries)
         return ret
 
     def retrieve_with_scores(self, state: dict, k: int = 3) -> list[tuple[dict, float]]:
-        if k <= 0 or self._mean is None or not self.client.collection_exists(self.collection):
+        if k <= 0 or not self._vec.fitted or not self.client.collection_exists(self.collection):
             return []
-        q = self._transform(state_to_vector(state)[None, :])[0].tolist()
+        q = self._vec.transform_one(state).tolist()
         res = self.client.query_points(collection_name=self.collection, query=q, limit=int(k))
         return [(dict(pt.payload or {}), float(pt.score)) for pt in res.points]
 

@@ -1,4 +1,4 @@
-"""Bộ truy xuất RAG trên kho kinh nghiệm mạng (FAISS + chuẩn hóa vector trạng thái)."""
+"""Bộ truy xuất RAG trên kho kinh nghiệm mạng (FAISS / Qdrant)."""
 from __future__ import annotations
 
 import json
@@ -6,29 +6,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import faiss
-import numpy as np
 
-from core.types import SERVICE_TYPES
-
-STATE_NUM_KEYS: tuple[str, ...] = (
-    "queue_mean",
-    "queue_p90",
-    "n_hot_sats",
-    "n_congested_links",
-    "n_low_battery_sats",
-    "n_failed_nodes",
-    "load_ratio",
-    "recent_loss_rate",
-    "recent_delay_ms",
-)
-
-
-def state_to_vector(state: dict) -> np.ndarray:
-    """Chuyển dict trạng thái mạng thành vector đặc trưng số cố định (12 chiều)."""
-    vals = [float(state.get(k, 0.0) or 0.0) for k in STATE_NUM_KEYS]
-    mix = state.get("service_mix") or {}
-    vals.extend(float(mix.get(s, 0.0) or 0.0) for s in SERVICE_TYPES)
-    return np.asarray(vals, dtype=np.float32)
+from rag.vectorizer import STATE_NUM_KEYS, StateVectorizer, state_to_vector
 
 
 def load_kb_entries(kb_dir: str | Path) -> list[dict]:
@@ -59,13 +38,9 @@ class KBRetriever:
     def __init__(self, items: Sequence[dict]) -> None:
         self.items: list[dict] = list(items)
         self._index: faiss.IndexFlatIP | None = None
-        self._mean: np.ndarray | None = None
-        self._std: np.ndarray | None = None
+        self._vec = StateVectorizer()
         if self.items:
-            mat = np.vstack([state_to_vector(it.get("state") or {}) for it in self.items])
-            self._mean = mat.mean(axis=0)
-            self._std = np.maximum(mat.std(axis=0), 1e-6)
-            normed = self._transform(mat)
+            normed = self._vec.fit_transform(self.items)
             self._index = faiss.IndexFlatIP(normed.shape[1])
             self._index.add(normed)
 
@@ -78,23 +53,17 @@ class KBRetriever:
         kb_dir = (cfg.get("rag") or {}).get("kb_dir", "data/kb")
         return cls.from_dir(kb_dir)
 
-    def _transform(self, mat: np.ndarray) -> np.ndarray:
-        z = (mat - self._mean) / self._std
-        norms = np.linalg.norm(z, axis=1, keepdims=True)
-        norms = np.where(norms > 1e-12, norms, 1.0)
-        return np.ascontiguousarray(z / norms, dtype=np.float32)
-
     def retrieve_with_scores(self, state: dict, k: int = 3) -> list[tuple[dict, float]]:
         if not self.items or self._index is None or k <= 0:
             return []
-        q = self._transform(state_to_vector(state)[None, :])
+        q = self._vec.transform_one(state)[None, :]
         kk = min(int(k), len(self.items))
         scores, idxs = self._index.search(q, kk)
-        out: list[tuple[dict, float]] = []
-        for idx, sc in zip(idxs[0], scores[0]):
-            if 0 <= idx < len(self.items):
-                out.append((self.items[int(idx)], float(sc)))
-        return out
+        return [
+            (self.items[int(idx)], float(sc))
+            for idx, sc in zip(idxs[0], scores[0])
+            if 0 <= idx < len(self.items)
+        ]
 
     def retrieve(self, state: dict, k: int = 3) -> list[dict]:
         """Giao diện `Retriever.retrieve(state, k)` cho `LLMWeights`."""
@@ -112,4 +81,4 @@ def make_retriever(cfg: dict):
     raise ValueError(f"rag.index không hỗ trợ: {kind!r} (chọn faiss | qdrant)")
 
 
-__all__ = ["KBRetriever", "STATE_NUM_KEYS", "load_kb_entries", "make_retriever", "state_to_vector"]
+__all__ = ["KBRetriever", "STATE_NUM_KEYS", "StateVectorizer", "load_kb_entries", "make_retriever", "state_to_vector"]
