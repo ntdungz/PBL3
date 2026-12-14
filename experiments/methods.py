@@ -60,9 +60,12 @@ def _ga(policy_cls: Callable[[dict], WeightPolicy]) -> Factory:
     return lambda cfg, seed: (GARouter(cfg, seed=seed), policy_cls(cfg))
 
 
-def _ga_with(ga_over: dict) -> Factory:
-    """GA-Fixed với tham số GA khác (cùng ứng viên vì CandidateGenerator chỉ phụ thuộc seed + candidates.*)."""
-    return lambda cfg, seed: (GARouter(deep_merge(cfg, {"ga": ga_over}), seed=seed), FixedWeights(cfg))
+HYBRID_GA_OVERRIDES = {"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}
+
+
+def _ga_with(ga_over: dict, policy_fn: Callable[[dict], WeightPolicy] = FixedWeights) -> Factory:
+    """GA với tham số GA khác (cùng ứng viên vì CandidateGenerator chỉ phụ thuộc seed + candidates.*)."""
+    return lambda cfg, seed: (GARouter(deep_merge(cfg, {"ga": ga_over}), seed=seed), policy_fn(cfg))
 
 
 def _fixed(router_cls: Callable[..., Router], **kw: Any) -> Factory:
@@ -88,20 +91,17 @@ METHODS: dict[str, Factory] = {
     "GA-Seed": _ga_with({"hybrid": {"seed_greedy": True}}),
     "GA-MutN": _ga_with({"hybrid": {"mutation": "1/N"}}),
     "GA-LS": _ga_with({"hybrid": {"local_search": True}}),
-    "GA-Hybrid": _ga_with({"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}),
+    "GA-Hybrid": _ga_with(HYBRID_GA_OVERRIDES),
     # --- KNN & LLM + RAG (CORE-LEO)
     "GA-KNN": _ga(KNNWeights),
     "GA-LLM": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(cfg, use_rag=False, use_reflection=False)),
     "GA-LLM-Refl": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(cfg, use_rag=False, use_reflection=True)),
     "GA-LLM-RAG": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(
         cfg, use_rag=True, use_reflection=True, retriever=make_retriever(cfg))),
-    "GA-Hybrid-KNN": lambda cfg, seed: (
-        GARouter(deep_merge(cfg, {"ga": {"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}}), seed=seed),
-        KNNWeights(cfg),
-    ),
-    "GA-Hybrid-LLM-RAG": lambda cfg, seed: (
-        GARouter(deep_merge(cfg, {"ga": {"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}}), seed=seed),
-        LLMWeights(cfg, use_rag=True, use_reflection=True, retriever=make_retriever(cfg)),
+    "GA-Hybrid-KNN": _ga_with(HYBRID_GA_OVERRIDES, KNNWeights),
+    "GA-Hybrid-LLM-RAG": _ga_with(
+        HYBRID_GA_OVERRIDES,
+        lambda cfg: LLMWeights(cfg, use_rag=True, use_reflection=True, retriever=make_retriever(cfg)),
     ),
 }
 
