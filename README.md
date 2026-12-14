@@ -79,10 +79,10 @@ topology/        sinh topo bằng satgenpy hoặc Walker dự phòng; cache .npz
 sim/             mạng theo khe, lưu lượng, hàng đợi (FIFO/ưu tiên), năng lượng, sự cố, metrics, engine
 routing/         Dijkstra (3 biến thể), đường ứng viên, mô hình tải, GARouter, bộ gán đơn giản
 ga/              GA vector hóa, tham lam + tìm kiếm cục bộ (GA lai), bench
-weights/         bộ sinh trọng số: Fixed, RuleBased, RuleCong, LLMWeights
-llm/             client (Anthropic/Ollama, cache), prompts, guardrails, intent, demo
-rag/             kho câu mẫu / kinh nghiệm (đang làm)
-experiments/     registry phương pháp, chạy một lần, quét song song, probe
+weights/         bộ sinh trọng số: Fixed, RuleBased, RuleCong, KNNWeights, LLMWeights
+llm/             client (Anthropic/OpenAI-compat/Ollama, cache), prompts, guardrails, intent, demo
+rag/             kho kinh nghiệm (FAISS / Qdrant Vector DB + StateVectorizer)
+experiments/     registry phương pháp, chạy một lần, quét song song, probe, build_kb
 analysis/        bảng tổng hợp và hình
 docs/figures/    hình kết quả
 tests/           pytest cho mọi module
@@ -185,9 +185,12 @@ Chòm Starlink lớp vỏ 1 theo tham số của Hypatia: 72×22 = 1584 vệ tin
 - Hàng đợi ưu tiên vẫn là đòn bẩy lớn nhất (tải 4: score 10,9 → 7,0, jitter 8,1 → 3,9 ms). Oracle-Crit giảm vi phạm QoS của nhóm khẩn cấp từ 5,2% (Static-Prio) xuống 1,5% ở tải 4, các luồng còn lại chỉ chịu thêm 0,6 điểm.
 - Cùng với chòm 66 vệ tinh và Telesat 1015 (351 vệ tinh), các kết luận chính giữ nguyên khi đổi chòm sao. Hình: `docs/figures/starlink/`.
 
-### 4.6. Hạ tầng LLM
+### 4.6. Hạ tầng LLM, RAG & Kịch bản CORE-LEO (Eclipse + Pin)
 
-Đã có code và test (dùng client giả, chưa gọi API thật): client Anthropic/Ollama có cache, prompts, guardrails, bộ phân tích intent (`IntentParser`, `annotate_flows`, `evaluate_intents`), `LLMWeights` (± RAG, ± intent, ± reflection) và công cụ xem trước prompt.
+- **Client & Guardrails:** Hỗ trợ `AnthropicClient`, `OpenAICompatClient` (`OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL` trong `.env`), `OllamaClient` và `FakeClient`; tự động cache đĩa, log JSONL và fallback về `FixedWeights` khi lỗi.
+- **Vật lý Eclipse & Ngắt pin (`sim/energy.py`, `sim/engine.py`):** Hỗ trợ tùy chọn vùng tối Trái Đất (`eclipse_enabled`) và ngắt/hồi phục vệ tinh cạn pin (`shutdown_soc` / `recover_soc`) trong kịch bản [configs/experiments/core_leo.yaml](configs/experiments/core_leo.yaml).
+- **RAG (`rag/`) & Baseline KNN (`weights/knn_policy.py`):** Cài `KBRetriever` (FAISS) và `QdrantRetriever` (`rag.index: qdrant`, hỗ trợ local disk & server), cùng script chưng cất kho kinh nghiệm ngoại tuyến [experiments/build_kb.py](experiments/build_kb.py) đã sinh 48 bản ghi đa kịch bản vào `data/kb/core_leo_kb.jsonl`.
+- **Chạy thử live (`core_leo`, tải 2, seed 1, 300 s):** `GA-LLM-RAG` (`cx/gpt-6-luna(high)`, `on_anomaly`) đạt `fallback = False`, giảm mất gói xuống **28,70%** và nâng thông lượng lên **668,9 Mbps** (so với `DQ-Dijkstra`: 30,79% / 649,3 Mbps; `GA-Fixed`: 28,82% / 667,7 Mbps; `GA-KNN`: 29,17% / 664,5 Mbps). Hình: `docs/figures/core_leo/`.
 
 ### Hạn chế đã biết
 
