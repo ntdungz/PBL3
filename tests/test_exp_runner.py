@@ -15,10 +15,10 @@ from weights.base import default_weights, normalize_weights
 SHORT = {"sim": {"duration_s": 180, "decision_epoch_s": 60}}   # cùng thời lượng với test engine (dùng lại cache topo)
 
 
-def test_registry_has_phase1_methods() -> None:
-    assert {"Min-hop", "Min-delay", "DQ-Dijkstra", "GA-Fixed", "GA-Rule", "GA-Rule-Cong"} <= set(METHODS)
+def test_registry_has_core_methods() -> None:
+    assert set(METHODS) == {"Min-delay", "DQ-Dijkstra", "GA-KNN", "GA-LLM-RAG"}
     cfg = load_cfg()
-    for name in METHODS:
+    for name in ("Min-delay", "DQ-Dijkstra", "GA-KNN"):
         router, policy = make_method(name, cfg, 1)
         assert hasattr(router, "route")
         assert (policy is None) == (not is_ga(name))
@@ -43,12 +43,12 @@ def test_grid_method_and_expand() -> None:
 
 
 def test_build_config_merge_order() -> None:
-    spec = RunSpec("GA-Fixed", 2.5, 7, "failure", "t", {"ga": {"population": 10}})
+    spec = RunSpec("GA-KNN", 2.5, 7, "core_leo", "t", {"ga": {"population": 10}})
     cfg = build_config(spec)
     assert cfg["seed"] == 7 and cfg["traffic"]["load_scale"] == 2.5
-    assert cfg["ga"]["population"] == 10 and cfg["failures"]
+    assert cfg["ga"]["population"] == 10 and cfg["energy"]["eclipse_enabled"]
     with pytest.raises(FileNotFoundError):
-        build_config(RunSpec("GA-Fixed", 1, 1, "không_có_kịch_bản"))
+        build_config(RunSpec("GA-KNN", 1, 1, "không_có_kịch_bản"))
 
 
 def test_parse_set() -> None:
@@ -56,9 +56,9 @@ def test_parse_set() -> None:
         {"ga": {"penalty": {"queue_overflow": 30}}, "x": "abc", "y": {"z": [1, 2]}}
 
 
-@pytest.mark.parametrize("method", ["DQ-Dijkstra", "GA-Rule-Cong"])
+@pytest.mark.parametrize("method", ["DQ-Dijkstra", "GA-KNN"])
 def test_run_one_writes_json_and_resumes(tmp_path, method) -> None:
-    spec = RunSpec(method, 0.5, 3, "failure", "t", SHORT, str(tmp_path))
+    spec = RunSpec(method, 0.5, 3, "core_leo", "t", SHORT, str(tmp_path))
     d = run_one(spec)
     p = spec.out_path()
     assert p.exists() and p.parent.name == method
@@ -70,15 +70,15 @@ def test_run_one_writes_json_and_resumes(tmp_path, method) -> None:
     assert "loss_rate_queue" in j["summary"]["all"]
     if method.startswith("GA"):
         assert j["ga"]["n_calls"] > 0 and len(j["ga"]["epoch_calls"]) == 3
-        assert "congested" in j["history"][0]["info"]
+        assert "retrieved_ids" in j["history"][0]["info"]
     assert run_one(spec) is None                                   # đã có ⇒ bỏ qua
-    stale = RunSpec(method, 0.5, 3, "failure", "t", SHORT | {"ga": {"population": 7}}, str(tmp_path))
+    stale = RunSpec(method, 0.5, 3, "core_leo", "t", SHORT | {"ga": {"population": 7}}, str(tmp_path))
     with pytest.raises(RuntimeError):                              # cùng đường dẫn, config khác
         run_one(stale)
 
 
 def test_sweep_parallel_same_flows_across_methods(tmp_path) -> None:
-    plan = {"name": "mini", "scenarios": ["base"], "methods": ["Min-hop", "DQ-Dijkstra"],
+    plan = {"name": "mini", "scenarios": ["core_leo"], "methods": ["Min-delay", "DQ-Dijkstra"],
             "loads": [0.5], "seeds": [1, 2], "overrides": SHORT, "results_dir": str(tmp_path)}
     f = tmp_path / "mini.yaml"
     f.write_text(yaml.safe_dump(plan))
@@ -87,6 +87,6 @@ def test_sweep_parallel_same_flows_across_methods(tmp_path) -> None:
     assert run_specs(specs, workers=2, verbose=False) == []
     res = {(s.method, s.seed): json.loads(s.out_path().read_text())["summary"]["all"] for s in specs}
     for seed in (1, 2):                                            # cùng seed ⇒ cùng luồng ⇒ cùng tải đưa vào
-        assert res[("Min-hop", seed)]["offered_mbps"] == pytest.approx(res[("DQ-Dijkstra", seed)]["offered_mbps"])
-    assert res[("Min-hop", 1)]["offered_mbps"] != pytest.approx(res[("Min-hop", 2)]["offered_mbps"])
+        assert res[("Min-delay", seed)]["offered_mbps"] == pytest.approx(res[("DQ-Dijkstra", seed)]["offered_mbps"])
+    assert res[("Min-delay", 1)]["offered_mbps"] != pytest.approx(res[("Min-delay", 2)]["offered_mbps"])
     assert run_specs(specs, workers=2, verbose=False) == []        # chạy lại: bỏ qua hết

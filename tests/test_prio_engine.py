@@ -120,10 +120,10 @@ def test_request_priority_beats_service_map(cfg, topo, flows) -> None:
 # ---------------------------------------------------------------- experiments: chế độ hàng đợi
 
 def test_split_and_modes() -> None:
-    assert split_method("GA-Fixed@Static-Prio") == ("GA-Fixed", "Static-Prio")
+    assert split_method("GA-KNN@Static-Prio") == ("GA-KNN", "Static-Prio")
     assert split_method("DQ-Dijkstra") == ("DQ-Dijkstra", None)
-    assert is_ga("GA-Fixed@FIFO") and not is_ga("DQ-Dijkstra@FIFO")
-    assert method_overrides("GA-Fixed") == {} and flow_hook("GA-Fixed") is None
+    assert is_ga("GA-KNN@FIFO") and not is_ga("DQ-Dijkstra@FIFO")
+    assert method_overrides("GA-KNN") == {} and flow_hook("GA-KNN") is None
     assert method_overrides("X@FIFO")["queue"]["priority"]["n_classes"] == 1
     sp = method_overrides("X@Static-Prio")["queue"]["priority"]
     assert sp == {"n_classes": 3, "service_class": {"delay_sensitive": 0, "bandwidth_sensitive": 1,
@@ -160,10 +160,10 @@ def test_oracle_hook_marks_only_critical(cfg, flows) -> None:
 def test_sweep_queue_modes_cross_product(tmp_path) -> None:
     from experiments.sweep import load_plan
     p = tmp_path / "x.yaml"
-    p.write_text("name: t\nmethods: [DQ-Dijkstra, GA-Fixed]\nqueue_modes: [FIFO, Map:021]\n"
+    p.write_text("name: t\nmethods: [DQ-Dijkstra, GA-KNN]\nqueue_modes: [FIFO, Map:021]\n"
                  "loads: [1]\nseeds: [1, 2]\n", encoding="utf-8")
     _, specs = load_plan(p)
     assert sorted({s.method for s in specs}) == ["DQ-Dijkstra@FIFO", "DQ-Dijkstra@Map:021",
-                                                 "GA-Fixed@FIFO", "GA-Fixed@Map:021"]
+                                                 "GA-KNN@FIFO", "GA-KNN@Map:021"]
     assert len(specs) == 8
     assert "Map_021" in str(next(s for s in specs if s.method.endswith("Map:021")).out_path())

@@ -23,10 +23,10 @@ import pandas as pd
 from core.types import SERVICE_TYPES
 
 # thứ tự cố định → màu cố định theo phương pháp (bảng màu phân loại của skill dataviz)
-METHOD_ORDER = ["Min-hop", "Min-delay", "DQ-Dijkstra", "GA-Fixed", "GA-Rule", "GA-Rule-Cong"]
+METHOD_ORDER = ["Min-delay", "DQ-Dijkstra", "GA-KNN", "GA-LLM-RAG"]
 PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#7a5af8", "#8c8c8c"]
 MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
-SCENARIO_ORDER = ["base", "failure", "hotspot"]
+SCENARIO_ORDER = ["core_leo_telesat", "core_leo"]
 ALL_METRICS = ["loss_rate", "loss_rate_queue", "loss_rate_noroute", "delay_ms", "jitter_ms",
                "throughput_mbps", "energy_eff_mb_per_j", "avg_hops", "qos_violation_rate"]
 SVC_METRICS = ["qos_violation_rate", "loss_rate", "delay_ms"]

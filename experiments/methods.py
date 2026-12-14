@@ -1,19 +1,13 @@
 """Registry phương pháp: tên → factory(cfg, seed) trả về (router, policy).
 
-Thêm một phương pháp = thêm một dòng vào `METHODS` (ví dụ các biến thể LLM sau này).
+Các phương pháp đánh giá chính:
+- Min-delay: Dijkstra theo độ trễ
+- DQ-Dijkstra: Dijkstra theo độ trễ + hàng đợi (delay + queueing)
+- GA-KNN: Thuật toán di truyền + suy luận trọng số k-NN từ Knowledge Base
+- GA-LLM-RAG: Thuật toán di truyền + LLM + RAG (FAISS/Qdrant) + Reflection
 
-Chế độ hàng đợi ưu tiên: tên `<phương pháp>@<chế độ>`, ví dụ `GA-Fixed@Static-Prio`.
-Chế độ = ghi đè config `queue.priority` (+ tùy chọn hook sửa luồng trước khi chạy, cho oracle).
-Thêm chế độ = thêm một dòng vào `QUEUE_MODES`; `Map:<ds><bw><be>` (vd. `Map:021`) = 3 lớp với
-bản đồ dịch vụ → lớp tùy ý (cho lưới Best-Static).
-
-Ngoài các tên cố định còn có họ phương pháp động `GA-W:<tên>`: GA với một bộ trọng số cố định
-lấy từ `cfg["experiment"]["weight_grid"][<tên>]` (dùng cho lưới trọng số của bước 4). Bộ trọng
-số `null` nghĩa là `weights.default`.
-
-Ablation tầng dưới (routing/simple_assign.py): Cand0, Random-K, Greedy-K, Greedy-K+LS dùng
-cùng ứng viên + fitness + FixedWeights với GA, chỉ khác cách chọn; GA-gen0/gen1/gen200 = GA-Fixed với
-số thế hệ (và quần thể) khác.
+Chế độ hàng đợi ưu tiên: tên `<phương pháp>@<chế độ>`, ví dụ `GA-LLM-RAG@Static-Prio`.
+Ngoài các tên cố định còn có họ phương pháp động `GA-W:<tên>` cho `experiments/build_kb.py`.
 """
 from __future__ import annotations
 
@@ -24,16 +18,12 @@ from typing import Any, Callable
 from core.critical import is_critical
 from core.types import SERVICE_TYPES, EpochRecord, Flow, Router, ServiceRequest, WeightPolicy, Weights
 from rag import make_retriever
-from routing.dijkstra import MinDelayDijkstra, MinHopDijkstra, QueueAwareDijkstra
+from routing.dijkstra import MinDelayDijkstra, QueueAwareDijkstra
 from routing.ga_router import GARouter
-from routing.simple_assign import Cand0Router, GreedyKRouter, RandomKRouter
 from sim.config import deep_merge
 from weights.base import check_weights, default_weights, fill_missing, normalize_weights
-from weights.fixed import FixedWeights
 from weights.knn_policy import KNNWeights
 from weights.llm_policy import LLMWeights
-from weights.rule_based import RuleBasedWeights
-from weights.rule_cong import RuleCongWeights
 
 Factory = Callable[[dict, int], tuple[Router, WeightPolicy | None]]
 GRID_PREFIX = "GA-W:"
@@ -60,53 +50,16 @@ def _ga(policy_cls: Callable[[dict], WeightPolicy]) -> Factory:
     return lambda cfg, seed: (GARouter(cfg, seed=seed), policy_cls(cfg))
 
 
-HYBRID_GA_OVERRIDES = {"hybrid": {"seed_greedy": True, "mutation": "1/N", "local_search": True}}
-
-
-def _ga_with(ga_over: dict, policy_fn: Callable[[dict], WeightPolicy] = FixedWeights) -> Factory:
-    """GA với tham số GA khác (cùng ứng viên vì CandidateGenerator chỉ phụ thuộc seed + candidates.*)."""
-    return lambda cfg, seed: (GARouter(deep_merge(cfg, {"ga": ga_over}), seed=seed), policy_fn(cfg))
-
-
-def _fixed(router_cls: Callable[..., Router], **kw: Any) -> Factory:
-    return lambda cfg, seed: (router_cls(cfg, seed=seed, **kw), FixedWeights(cfg))
-
-
 METHODS: dict[str, Factory] = {
-    "Min-hop": lambda cfg, seed: (MinHopDijkstra(cfg), None),
     "Min-delay": lambda cfg, seed: (MinDelayDijkstra(cfg), None),
     "DQ-Dijkstra": lambda cfg, seed: (QueueAwareDijkstra(cfg), None),
-    "GA-Fixed": _ga(FixedWeights),
-    "GA-Rule": _ga(RuleBasedWeights),
-    "GA-Rule-Cong": _ga(RuleCongWeights),
-    # --- ablation tầng dưới
-    "Cand0": _fixed(Cand0Router),
-    "Random-K": _fixed(RandomKRouter),
-    "Greedy-K": _fixed(GreedyKRouter),
-    "Greedy-K+LS": _fixed(GreedyKRouter, local_search=True),
-    "GA-gen0": _ga_with({"generations": 0}),
-    "GA-gen1": _ga_with({"generations": 1}),
-    "GA-gen200": _ga_with({"generations": 200, "population": 100}),
-    # --- GA lai (memetic): từng cải tiến riêng và cả ba
-    "GA-Seed": _ga_with({"hybrid": {"seed_greedy": True}}),
-    "GA-MutN": _ga_with({"hybrid": {"mutation": "1/N"}}),
-    "GA-LS": _ga_with({"hybrid": {"local_search": True}}),
-    "GA-Hybrid": _ga_with(HYBRID_GA_OVERRIDES),
-    # --- KNN & LLM + RAG (CORE-LEO)
     "GA-KNN": _ga(KNNWeights),
-    "GA-LLM": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(cfg, use_rag=False, use_reflection=False)),
-    "GA-LLM-Refl": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(cfg, use_rag=False, use_reflection=True)),
     "GA-LLM-RAG": lambda cfg, seed: (GARouter(cfg, seed=seed), LLMWeights(
         cfg, use_rag=True, use_reflection=True, retriever=make_retriever(cfg))),
-    "GA-Hybrid-KNN": _ga_with(HYBRID_GA_OVERRIDES, KNNWeights),
-    "GA-Hybrid-LLM-RAG": _ga_with(
-        HYBRID_GA_OVERRIDES,
-        lambda cfg: LLMWeights(cfg, use_rag=True, use_reflection=True, retriever=make_retriever(cfg)),
-    ),
 }
 
 GA_METHODS = frozenset(n for n in METHODS if n.startswith("GA-"))
-CANDIDATE_METHODS = GA_METHODS | {"Cand0", "Random-K", "Greedy-K", "Greedy-K+LS"}   # tốn sinh ứng viên
+CANDIDATE_METHODS = GA_METHODS
 
 
 # ---------------------------------------------------------------- chế độ hàng đợi ưu tiên
@@ -143,7 +96,7 @@ MAP_PREFIX = "Map:"
 
 
 def split_method(name: str) -> tuple[str, str | None]:
-    """"GA-Fixed@Static-Prio" → ("GA-Fixed", "Static-Prio"); không có @ → (name, None)."""
+    """"GA-LLM-RAG@Static-Prio" → ("GA-LLM-RAG", "Static-Prio"); không có @ → (name, None)."""
     base, sep, mode = name.partition("@")
     return base, (mode if sep else None)
 
@@ -172,8 +125,7 @@ def flow_hook(name: str) -> FlowHook | None:
 
 
 def is_ga(name: str) -> bool:
-    """Phương pháp dùng fitness + WeightPolicy của GA: GA và các baseline ablation trên cùng fitness
-    (Cand0, Random-K, Greedy-K, Greedy-K+LS). Dijkstra thì không (policy = None)."""
+    """Phương pháp dùng fitness + WeightPolicy của GA. Dijkstra thì không (policy = None)."""
     base = split_method(name)[0]
     return base in CANDIDATE_METHODS or base.startswith(GRID_PREFIX)
 

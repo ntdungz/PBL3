@@ -18,7 +18,7 @@ def test_ga_knn_and_llm_methods_registered(tmp_path: Path, monkeypatch) -> None:
     resp = json.dumps({"rationale": "ok", "weights": SAMPLE_RETRIEVED[0]["best_weights"]})
     monkeypatch.setattr("weights.llm_policy.make_client", lambda c: FakeClient(resp))
 
-    for name in ("GA-KNN", "GA-LLM", "GA-LLM-Refl", "GA-LLM-RAG", "GA-Hybrid-KNN", "GA-Hybrid-LLM-RAG"):
+    for name in ("GA-KNN", "GA-LLM-RAG"):
         assert name in METHODS
         assert is_ga(name)
         router, pol = make_method(name, cfg, seed=1)
