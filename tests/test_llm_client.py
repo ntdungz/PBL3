@@ -179,3 +179,41 @@ def test_ollama(lcfg, monkeypatch) -> None:
     r = c.complete("S", "U", schema={"type": "object"})
     assert r.text == '{"ok": true}' and (r.input_tokens, r.output_tokens) == (7, 3)
     assert seen["body"]["format"] == {"type": "object"} and seen["body"]["stream"] is False
+
+
+def test_openai_compat_client(tmp_path: Path, monkeypatch) -> None:
+    from llm.client import OpenAICompatClient
+    lcfg = {"provider": "openai", "cache": False, "log_dir": None}
+    seen = {}
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({
+                "model": "gpt-6-luna(high)",
+                "choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 11, "completion_tokens": 5},
+            }).encode()
+
+    def fake_open(req, timeout):
+        seen["url"] = req.full_url
+        seen["auth"] = req.get_header("Authorization")
+        seen["body"] = json.loads(req.data)
+        return _Resp()
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_MODEL", "cx/gpt-6-luna(high)")
+    monkeypatch.setattr("urllib.request.urlopen", fake_open)
+    c = OpenAICompatClient(lcfg)
+    r = c.complete("S", "U", schema={"type": "object"})
+    assert r.text == '{"ok": true}' and (r.input_tokens, r.output_tokens) == (11, 5)
+    assert seen["url"] == "https://example.test/v1/chat/completions"
+    assert seen["auth"] == "Bearer sk-test"
+    assert seen["body"]["model"] == "cx/gpt-6-luna(high)"
+    assert seen["body"]["response_format"] == {"type": "json_object"}

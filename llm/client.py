@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -22,8 +23,10 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 __all__ = ["LLMResponse", "LLMError", "LLMRefusal", "LLMClient", "AnthropicClient",
-           "OllamaClient", "FakeClient", "make_client", "llm_cfg"]
+           "OllamaClient", "OpenAICompatClient", "FakeClient", "make_client", "llm_cfg"]
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"   # cần cho fallbacks: "default"
 OK_STOP = {"end_turn", "stop_sequence", "stop", None}
@@ -272,6 +275,78 @@ class OllamaClient(LLMClient):
                            model=self.model, stop_reason="stop" if d.get("done", True) else "length")
 
 
+# =============================================================== OpenAI-compatible
+class OpenAICompatClient(LLMClient):
+    """Client cho endpoint chuẩn OpenAI /v1/chat/completions (đọc OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL)."""
+
+    provider = "openai"
+
+    def __init__(self, cfg: dict, **kw) -> None:
+        load_dotenv(override=False)
+        c = llm_cfg(cfg)
+        model = kw.pop("model", None) or os.environ.get("OPENAI_MODEL") or c.get("openai_model") or c.get("model")
+        super().__init__(cfg, model=model, **kw)
+        self.base_url = str(
+            c.get("openai_base_url") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1"
+        ).rstrip("/")
+        self.api_key = os.environ.get("OPENAI_API_KEY", "")
+        self.effort = None
+
+    def _extra_key(self) -> dict:
+        return {"base_url": self.base_url}
+
+    def _call(self, system: str, user: str, schema: dict | None) -> LLMResponse:
+        if not self.api_key:
+            raise LLMError("thiếu OPENAI_API_KEY")
+        body: dict = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "max_tokens": self.max_tokens,
+        }
+        if schema is not None:
+            body["response_format"] = {"type": "json_object"}
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        req = urllib.request.Request(f"{self.base_url}/chat/completions",
+                                     data=json.dumps(body).encode("utf-8"), headers=headers)
+        last: Exception | None = None
+        t0 = time.perf_counter()
+        for _ in range(self.max_retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                    d = json.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as e:
+                detail = ""
+                try:
+                    detail = e.read().decode("utf-8", errors="replace")[:200]
+                except Exception:
+                    pass
+                last = LLMError(f"HTTP {e.code}: {detail}")
+                if e.code in (400, 401, 403, 404):
+                    raise last from e
+            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+                last = e
+        else:
+            raise LLMError(f"OpenAI API lỗi: {last}")
+        choices = d.get("choices") or []
+        if not choices:
+            raise LLMError("OpenAI API trả về choices rỗng")
+        msg = choices[0].get("message") or {}
+        usage = d.get("usage") or {}
+        return LLMResponse(
+            text=str(msg.get("content") or ""),
+            latency_ms=(time.perf_counter() - t0) * 1e3,
+            input_tokens=int(usage.get("prompt_tokens", 0) or 0),
+            output_tokens=int(usage.get("completion_tokens", 0) or 0),
+            cached=False,
+            model=str(d.get("model") or self.model),
+            stop_reason=choices[0].get("finish_reason"),
+        )
+
+
 # =============================================================== Fake (test)
 class FakeClient(LLMClient):
     """Client giả cho test: `script` là chuỗi, danh sách chuỗi (lần lượt, lặp phần tử cuối),
@@ -310,12 +385,15 @@ class FakeClient(LLMClient):
 
 
 def make_client(cfg: dict) -> LLMClient:
-    """Tạo client theo llm.provider (anthropic | ollama)."""
+    """Tạo client theo llm.provider (anthropic | ollama | openai)."""
+    load_dotenv(override=False)
     p = str(llm_cfg(cfg).get("provider", "anthropic")).lower()
     if p == "anthropic":
         return AnthropicClient(cfg)
     if p == "ollama":
         return OllamaClient(cfg)
+    if p == "openai":
+        return OpenAICompatClient(cfg)
     raise ValueError(f"llm.provider không hỗ trợ: {p!r}")
 
 
