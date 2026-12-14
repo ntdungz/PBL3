@@ -11,3 +11,4 @@ seeds: [1, 2, 3]
 overrides:
   constellation: {source: walker_fallback}
   sim: {duration_s: 600}
+  llm: {provider: openai, call_mode: on_anomaly}
