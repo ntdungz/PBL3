@@ -1,0 +1,8 @@
+# So sánh 4 mốc chính (Min-delay, DQ-Dijkstra, GA-KNN, GA-LLM-RAG) trên kịch bản Telesat CORE-LEO.
+name: core_leo_telesat
+scenarios: [core_leo_telesat]
+methods: [Min-delay, DQ-Dijkstra, GA-KNN, GA-LLM-RAG]
+loads: [2, 3, 4]
+seeds: [1, 2]
+overrides:
+  sim: {duration_s: 300}

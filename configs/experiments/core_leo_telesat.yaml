@@ -1,0 +1,37 @@
+# CORE-LEO trên chòm Telesat 1015 (351 vệ tinh, 40 Mbps): vùng phủ kín (ít noroute) + eclipse + ngắt pin.
+constellation:
+  source: walker_fallback
+  num_planes: 27
+  sats_per_plane: 13
+  altitude_km: 1015
+  inclination_deg: 98.98
+  phase_offset: 13
+  raan_spread_deg: 360
+  min_elevation_deg: 10
+
+links: {isl_rate_mbps: 40, gsl_rate_mbps: 40}
+
+energy:
+  battery_capacity_j: 2500
+  initial_soc: 0.85
+  safe_soc: 0.25
+  tx_energy_j_per_mb: 0.12
+  charge_j_per_slot: 5.0
+  eclipse_enabled: true
+  sun_dir: [1.0, 0.0, 0.0]
+  shutdown_soc: 0.15
+  recover_soc: 0.25
+
+traffic:
+  hotspots:
+    - {city: Tokyo, weight: 4, t_start: 60, t_end: 480}
+    - {city: Shanghai, weight: 4, t_start: 60, t_end: 480}
+
+queue:
+  priority:
+    n_classes: 3
+    service_class: {delay_sensitive: 0, bandwidth_sensitive: 1, best_effort: 2}
+
+llm:
+  provider: openai
+  call_mode: on_anomaly
