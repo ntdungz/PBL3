@@ -4,6 +4,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip("qdrant_client")  # tùy chọn: pip install qdrant-client
+
 from llm.demo import SAMPLE_RETRIEVED, SAMPLE_STATE
 from rag.qdrant_store import QdrantRetriever
 from sim.config import deep_merge, load_config
