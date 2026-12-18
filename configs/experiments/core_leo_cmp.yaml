@@ -1,0 +1,9 @@
+# So sánh trước / sau cơ chế ngắt pin: core_leo (bật) và core_leo_noshut (tắt), cùng phương pháp, cùng seed.
+#   .venv/bin/python -m experiments.sweep configs/experiments/core_leo_cmp.yaml
+name: core_leo_cmp
+scenarios: [core_leo, core_leo_noshut]
+methods: [DQ-Dijkstra, GA-Fixed, GA-Hybrid, GA-KNN, GA-Hybrid-KNN]
+loads: [1, 2, 3]
+seeds: [1, 2, 3]
+overrides:
+  ga: {time_limit_s: null}
