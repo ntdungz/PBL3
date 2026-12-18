@@ -36,7 +36,7 @@ Only four routing methods are evaluated in this repository:
 
 ## 3. Experimental Results (`core_leo_telesat`)
 
-Scenario: **Telesat 351 satellites** (`13 planes × 27 sats`, `isl_rate_mbps: 120`, `load_scale: 3`, `duration: 300 s`, `decision_epoch: 60 s`, eclipse shadow + battery hysteresis `0.15 / 0.25`, regional hotspots).
+Scenario: **Telesat 351 satellites** (`27 planes × 13 sats`, `isl_rate_mbps: 40`, `load_scale: 3`, `duration: 300 s`, `decision_epoch: 60 s`, eclipse shadow + battery hysteresis `0.15 / 0.25`, regional hotspots).
 
 | Method | Packet Loss Rate ↓ | Queue Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Mbps) ↑ |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -73,6 +73,9 @@ PBL3/
 │   ├── default.yaml            # Default simulation, GA, LLM, and RAG config
 │   └── experiments/
 │       ├── core_leo.yaml               # Base CORE-LEO eclipse scenario
+│       ├── core_leo_noshut.yaml        # Control: CORE-LEO without battery shutdown
+│       ├── core_leo_cmp.yaml           # Sweep: battery shutdown on vs off
+│       ├── core_leo_sens.yaml          # Sweep: GA weight-grid sensitivity on core_leo
 │       ├── core_leo_telesat.yaml       # Telesat 351-sat eclipse + LLM config
 │       └── core_leo_telesat_eval.yaml  # 4-method evaluation sweep plan
 ├── core/                       # Data types, metrics, priority & critical flow utils
