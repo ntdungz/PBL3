@@ -302,6 +302,7 @@ class OpenAICompatClient(LLMClient):
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "max_tokens": self.max_tokens,
+            "stream": False,      # một số proxy mặc định trả SSE nếu không ghi rõ
         }
         if schema is not None:
             body["response_format"] = {"type": "json_object"}
