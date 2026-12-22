@@ -1,4 +1,6 @@
-# CORE-LEO: Two-Level LLM + RAG + Genetic Algorithm Routing for LEO Satellite Networks
+# Nâng cao chất lượng mạng truyền thông cho mạng vệ tinh kết hợp ứng dụng AI/LLM
+
+**CORE-LEO: Two-Level LLM + RAG + Genetic Algorithm Routing for LEO Satellite Networks**
 
 A simulation and evaluation framework for **Quality-of-Service (QoS) routing in LEO satellite constellations** (Telesat 351-satellite Walker constellation with eclipse-induced battery shutdowns and hotspot congestion).
 
