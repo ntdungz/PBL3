@@ -1,0 +1,39 @@
+# CORE-LEO trên Starlink lớp vỏ 1 (tham số Hypatia: ~/hypatia/paper/satellite_networks_state/main_starlink_550.py).
+# 72 × 22 = 1584 vệ tinh, 550 km, 53°, nón phủ 940,7 km ≈ góc ngẩng 25°. Topo sinh bằng satgenpy (TLE + SGP4).
+# Các điều kiện còn lại giống core_leo_telesat (vùng tối + ngắt pin, hotspot, hàng đợi 3 lớp, LLM qua proxy OpenAI).
+constellation:
+  source: satgenpy
+  num_planes: 72
+  sats_per_plane: 22
+  altitude_km: 550
+  inclination_deg: 53
+  phase_offset: 39            # Walker F như STR-Agent
+  raan_spread_deg: 360        # Walker-Delta
+  min_elevation_deg: 25
+
+links: {isl_rate_mbps: 40, gsl_rate_mbps: 40}
+
+energy:
+  battery_capacity_j: 2500
+  initial_soc: 0.85
+  safe_soc: 0.25
+  tx_energy_j_per_mb: 0.12
+  charge_j_per_slot: 5.0
+  eclipse_enabled: true
+  sun_dir: [1.0, 0.0, 0.0]
+  shutdown_soc: 0.15
+  recover_soc: 0.25
+
+traffic:
+  hotspots:
+    - {city: Tokyo, weight: 4, t_start: 60, t_end: 480}
+    - {city: Shanghai, weight: 4, t_start: 60, t_end: 480}
+
+queue:
+  priority:
+    n_classes: 3
+    service_class: {delay_sensitive: 0, bandwidth_sensitive: 1, best_effort: 2}
+
+llm:
+  provider: openai
+  call_mode: on_anomaly

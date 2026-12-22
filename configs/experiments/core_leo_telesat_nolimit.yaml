@@ -1,0 +1,17 @@
+# Đánh giá đầy đủ trên Telesat: 5 phương pháp × 3 mức tải × 3 seed, BỎ giới hạn thời gian GA
+# (ga.time_limit_s: null). GA-W:default = GA với trọng số mặc định cố định (đối chứng).
+# Lý do: với time_limit 5 s, khi máy bận GA chạy 0 thế hệ ở các lần định tuyến đầu epoch
+# → kết quả phụ thuộc tải CPU lúc chạy, so sánh giữa các phương pháp không công bằng.
+# Không giới hạn: mọi phương pháp GA chạy đủ ga.generations, kết quả tất định theo seed.
+#   .venv/bin/python -m experiments.sweep configs/experiments/core_leo_telesat_nolimit.yaml
+#   .venv/bin/python -m analysis.plots results/core_leo_telesat_nolimit
+name: core_leo_telesat_nolimit
+scenarios: [core_leo_telesat]
+methods: [Min-delay, DQ-Dijkstra, "GA-W:default", GA-KNN, GA-LLM-RAG]
+loads: [2, 3, 4]
+seeds: [1, 2, 3]
+overrides:
+  sim: {duration_s: 300}
+  ga: {time_limit_s: null}
+weight_grid:
+  default: null

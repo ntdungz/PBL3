@@ -1,0 +1,13 @@
+# Đánh giá 5 phương pháp trên Starlink lớp vỏ 1 (topo Hypatia satgenpy), cùng thiết kế với core_leo_telesat_nolimit.
+#   .venv/bin/python -m experiments.sweep configs/experiments/core_leo_starlink_eval.yaml
+#   .venv/bin/python -m analysis.plots results/core_leo_starlink_eval
+name: core_leo_starlink_eval
+scenarios: [core_leo_starlink]
+methods: [Min-delay, DQ-Dijkstra, "GA-W:default", GA-KNN, GA-LLM-RAG]
+loads: [2, 3, 4]
+seeds: [1, 2, 3]
+overrides:
+  sim: {duration_s: 300}
+  ga: {time_limit_s: null}
+weight_grid:
+  default: null

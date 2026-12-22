@@ -77,7 +77,10 @@ PBL3/
 │       ├── core_leo_cmp.yaml           # Sweep: battery shutdown on vs off
 │       ├── core_leo_sens.yaml          # Sweep: GA weight-grid sensitivity on core_leo
 │       ├── core_leo_telesat.yaml       # Telesat 351-sat eclipse + LLM config
-│       └── core_leo_telesat_eval.yaml  # 4-method evaluation sweep plan
+│       ├── core_leo_telesat_eval.yaml  # 4-method evaluation sweep plan
+│       ├── core_leo_telesat_nolimit.yaml # 5-method × 3 loads × 3 seeds, no GA time limit
+│       ├── core_leo_starlink.yaml      # Starlink shell 1 (72×22) via Hypatia satgenpy
+│       └── core_leo_starlink_eval.yaml # 5-method × 3 loads × 3 seeds on Starlink
 ├── core/                       # Data types, metrics, priority & critical flow utils
 ├── data/kb/                    # Prebuilt 48-entry multi-scenario RAG KB (.jsonl)
 ├── docs/figures/               # Architecture diagram & core_leo_telesat figures
