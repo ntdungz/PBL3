@@ -123,8 +123,10 @@ def plot_vs_load(df: pd.DataFrame, out_dir: Path) -> list[Path]:
                 ax.set_yscale("log")
         axes[0][0].set_ylabel(label)
         h, lab = axes[0][0].get_legend_handles_labels()
-        fig.legend(h, lab, loc="upper center", ncol=min(len(lab), 6), frameon=False, fontsize=9)
-        fig.tight_layout(rect=(0, 0, 1, 0.9))
+        ncol = min(len(lab), 3 * len(scen))   # hình 1 ô hẹp: 6 nhãn/hàng bị cắt mép
+        nrow = -(-len(lab) // ncol)
+        fig.legend(h, lab, loc="upper center", ncol=ncol, frameon=False, fontsize=9)
+        fig.tight_layout(rect=(0, 0, 1, 0.9 - 0.06 * (nrow - 1)))
         f = out_dir / f"{col.replace('.', '_')}.png"
         fig.savefig(f, dpi=130)
         plt.close(fig)

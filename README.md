@@ -29,28 +29,47 @@ Only four routing methods are evaluated in this repository:
 | :--- | :--- | :--- |
 | **`Min-delay`** | None | Shortest-path Dijkstra (propagation delay) |
 | **`DQ-Dijkstra`** | None | Delay + Queue-aware Dijkstra |
+| **`GA-W:default`** | Fixed default weights (control) | Genetic Algorithm ($K=5$ candidates) |
 | **`GA-KNN`** | $k$-NN weighted interpolation over RAG KB | Genetic Algorithm ($K=5$ candidates) |
 | **`GA-LLM-RAG`** | LLM + RAG (`FAISS`/`Qdrant`) + 3-epoch Reflection | Genetic Algorithm ($K=5$ candidates) |
 
 ---
 
-## 3. Experimental Results (`core_leo_telesat`)
+## 3. Experimental Results
 
-Scenario: **Telesat 351 satellites** (`27 planes × 13 sats`, `isl_rate_mbps: 40`, `load_scale: 3`, `duration: 300 s`, `decision_epoch: 60 s`, eclipse shadow + battery hysteresis `0.15 / 0.25`, regional hotspots).
+Each method is run at `load_scale` ∈ {2, 3, 4} with seeds {1, 2, 3} (`duration: 300 s`, `decision_epoch: 60 s`, eclipse shadow + battery hysteresis `0.15 / 0.25`, regional hotspots). The GA time limit is disabled (`ga.time_limit_s: null`) so every GA method runs the full number of generations and results do not depend on CPU load. Tables report `load_scale: 3`, mean ± std over 3 seeds.
 
-| Method | Packet Loss Rate ↓ | Queue Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Mbps) ↑ |
+### Telesat 351 satellites (`core_leo_telesat_nolimit`)
+
+`27 planes × 13 sats`, `isl_rate_mbps: 40`.
+
+| Method | Packet Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Mbps) ↑ | LLM decide (s) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`Min-delay`** | 9.29% | 9.29% | 11.84% | 58.33 | 1282.26 |
-| **`DQ-Dijkstra`** | 5.44% | 5.44% | 9.80% | 62.05 | 1336.75 |
-| **`GA-KNN`** | 1.86% | 1.86% | 4.02% | 49.26 | 1387.27 |
-| **`GA-LLM-RAG`** | **1.78%** | **1.78%** | **3.14%** | **47.83** | **1388.49** |
+| **`Min-delay`** | 9.57 ± 0.26% | 11.47 ± 0.43% | 57.83 | 1244.2 | – |
+| **`DQ-Dijkstra`** | 4.81 ± 0.75% | 9.60 ± 0.17% | 60.66 | 1309.4 | – |
+| **`GA-W:default`** | 1.06 ± 0.17% | 2.55 ± 0.51% | 45.48 | 1361.1 | – |
+| **`GA-KNN`** | 0.97 ± 0.15% | **2.21 ± 0.28%** | 45.55 | 1362.4 | – |
+| **`GA-LLM-RAG`** | **0.79 ± 0.06%** | 2.47 ± 0.46% | **45.43** | **1364.9** | 2.29 |
+
+### Starlink shell 1, 1584 satellites (`core_leo_starlink_eval`)
+
+`72 planes × 22 sats`, 550 km, 53°, topology generated with Hypatia `satgenpy` (TLE + SGP4), same traffic/energy settings as Telesat.
+
+| Method | Packet Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Mbps) ↑ | LLM decide (s) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`Min-delay`** | 7.52 ± 0.51% | 11.43 ± 0.10% | 66.33 | 1272.2 | – |
+| **`DQ-Dijkstra`** | 4.16 ± 0.38% | 9.87 ± 0.74% | 67.56 | 1318.6 | – |
+| **`GA-W:default`** | 0.80 ± 0.03% | 3.36 ± 0.38% | 49.96 | **1364.7** | – |
+| **`GA-KNN`** | 0.98 ± 0.11% | 3.68 ± 0.16% | 49.81 | 1362.2 | – |
+| **`GA-LLM-RAG`** | **0.80 ± 0.14%** | **3.21 ± 0.06%** | **49.77** | **1364.7** | 4.25 |
 
 **Key Takeaways:**
-- **`GA-LLM-RAG` vs `Min-delay`:** Reduces packet loss by **80.9%** (`9.29% → 1.78%`), cuts QoS violations by **73.5%** (`11.84% → 3.14%`), and lowers average delay by **18.0%** (`58.33 ms → 47.83 ms`).
-- **`GA-LLM-RAG` vs `DQ-Dijkstra`:** Reduces packet loss by **67.3%** (`5.44% → 1.78%`), cuts QoS violations by **68.0%** (`9.80% → 3.14%`), and lowers average delay by **22.9%** (`62.05 ms → 47.83 ms`).
-- **`GA-LLM-RAG` vs `GA-KNN`:** LLM reasoning + Reflection further reduces QoS violations by **21.9%** (`4.02% → 3.14%`) and improves delay (`49.26 ms → 47.83 ms`).
+- **GA (joint load-aware path assignment) vs `Min-delay`:** about **−89%** packet loss on both constellations, **−78% / −71%** QoS violations (Telesat / Starlink) and **−21% / −25%** average delay. Loads ×2 and ×4 show the same trend.
+- **Weight policy (`GA-W:default` vs `GA-KNN` vs `GA-LLM-RAG`):** paired over 9 (load, seed) pairs, all differences are below 0.4 percentage points, within seed-to-seed variation. Penalty terms make up 66–88% of the GA objective at loads ×3–×4, so the weights mostly break ties between near-equivalent paths.
+- **LLM vs KNN:** on Telesat `GA-KNN` has the lowest QoS violation (LLM better in 2/9 pairs); on Starlink `GA-KNN` falls below the default weights while `GA-LLM-RAG` beats KNN in 7/9 pairs (QoS) and 8/9 pairs (loss). The KB was built on the 66-satellite `core_leo` constellation; the LLM can discard retrieved cases that do not fit, KNN cannot.
+- **LLM robustness:** 0/90 decision epochs fell back to fixed weights.
 
-### Visual Comparison
+### Visual Comparison (Telesat, mean ± std vs load)
 
 | Packet Loss Rate | QoS Violation Rate |
 | :---: | :---: |
@@ -59,6 +78,8 @@ Scenario: **Telesat 351 satellites** (`27 planes × 13 sats`, `isl_rate_mbps: 40
 | Average Delay (ms) | Throughput (Mbps) |
 | :---: | :---: |
 | ![Delay](docs/figures/core_leo_telesat/delay_ms.png) | ![Throughput](docs/figures/core_leo_telesat/throughput_mbps.png) |
+
+Starlink figures (same layout) are in [`docs/figures/core_leo_starlink/`](docs/figures/core_leo_starlink/).
 
 ---
 
@@ -83,10 +104,10 @@ PBL3/
 │       └── core_leo_starlink_eval.yaml # 5-method × 3 loads × 3 seeds on Starlink
 ├── core/                       # Data types, metrics, priority & critical flow utils
 ├── data/kb/                    # Prebuilt 48-entry multi-scenario RAG KB (.jsonl)
-├── docs/figures/               # Architecture diagram & core_leo_telesat figures
+├── docs/figures/               # Architecture diagram, core_leo_telesat & core_leo_starlink figures
 ├── experiments/
 │   ├── build_kb.py             # Generates labeled KB entries across stress scenarios
-│   ├── methods.py              # Registry: Min-delay, DQ-Dijkstra, GA-KNN, GA-LLM-RAG
+│   ├── methods.py              # Registry: Min-delay, DQ-Dijkstra, GA-W:<name>, GA-KNN, GA-LLM-RAG
 │   ├── run.py                  # Single simulation runner
 │   └── sweep.py                # Parallel experiment sweep runner
 ├── ga/                         # Genetic Algorithm scheduler & operators
@@ -122,11 +143,17 @@ OPENAI_MODEL=cx/gpt-6-luna(high)
 .venv/bin/python -m experiments.build_kb --out data/kb/core_leo_kb.jsonl --seed 101
 ```
 
-### Run the 4-Method Evaluation & Plot Results
+### Run the Evaluation & Plot Results
 ```bash
-.venv/bin/python -m experiments.sweep configs/experiments/core_leo_telesat_eval.yaml --workers 1
-.venv/bin/python -m analysis.plots results/core_leo_telesat_eval --fig-dir docs/figures/core_leo_telesat
+# Telesat: 5 methods × 3 loads × 3 seeds (results in Section 3)
+.venv/bin/python -m experiments.sweep configs/experiments/core_leo_telesat_nolimit.yaml --workers 8
+.venv/bin/python -m analysis.plots results/core_leo_telesat_nolimit
+
+# Starlink shell 1 (needs a Hypatia checkout; set constellation.satgenpy_path)
+.venv/bin/python -m experiments.sweep configs/experiments/core_leo_starlink_eval.yaml --workers 8
+.venv/bin/python -m analysis.plots results/core_leo_starlink_eval
 ```
+`analysis.plots` writes `runs.csv`, `summary.csv`, `tables.md` and `plots/*.png` into the given results folder. Copy `plots/*.png` to `docs/figures/<scenario>/` to update the README figures. Existing result files are skipped, so an interrupted sweep can be resumed by re-running the same command.
 
 ### Run Tests
 ```bash
