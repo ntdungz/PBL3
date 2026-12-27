@@ -15,6 +15,8 @@ The system implements a **two-level control architecture**:
 
 ![CORE-LEO Architecture](docs/figures/architecture.png)
 
+*Two-level control loop of CORE-LEO. In the simulator block, the thick line is a selected route between two ground stations (triangles), and the hollow circle is a satellite shut down on low battery.*
+
 ### How Each Component Works
 
 1. **State Telemetry & 12-D StateVectorizer (`rag/vectorizer.py`):** Encodes network state (`queue_mean`, `queue_p90`, `n_hot_sats`, `n_congested_links`, `n_low_battery_sats`, `n_failed_nodes`, `load_ratio`, recent loss/delay, and the 3-service mix) into a z-scored, L2-normalized 12-dimensional feature vector.
