@@ -12,6 +12,8 @@ Mỗi khe k (thời điểm t):
 `n_changed` (trong số đó, đường mới khác đường cũ, kể cả mất đường) vào `route_calls`; slot_log có
 cột `n_path_changed`. Chỉ đếm, không ảnh hưởng mô phỏng.
 Luồng không có đường trong khe ⇒ toàn bộ gói của khe đó tính là mất (lý do "no route").
+`trace` (tùy chọn, mặc định None): đối tượng có `record_slot(engine, k, t, active)`, được gọi ở cuối
+mỗi khe để ghi trạng thái cho trình xem 3D (viz/). Chỉ đọc, không ảnh hưởng mô phỏng.
 Lớp ưu tiên hàng đợi của luồng (khi queue.priority.n_classes > 1): request.priority nếu khác None;
 nếu không thì info["queue_priority"][service] do policy trả ở đầu chu kỳ hiện tại; nếu không nữa
 thì queue.priority.service_class. Áp như nhau cho mọi phương pháp.
@@ -72,8 +74,9 @@ class Engine:
 
     def __init__(self, cfg: dict, router: Router, policy: WeightPolicy | None = None,
                  topo: TopologyData | None = None, flows: list[Flow] | None = None,
-                 seed: int | None = None) -> None:
+                 seed: int | None = None, trace=None) -> None:
         self.cfg = cfg
+        self.trace = trace
         self.router = router
         self.policy = policy
         self.seed = int(cfg["seed"] if seed is None else seed)
@@ -328,6 +331,8 @@ class Engine:
             row[key] = st[key]
         for key in SLOT_LOG_KEYS:
             log[key].append(row[key])
+        if self.trace is not None:
+            self.trace.record_slot(self, k, t, active)
 
     def _result(self, t_end: float, wall_s: float, log: dict[str, list]) -> SimResult:
         duration = t_end - float(self.topo.times_s[0]) if len(self.topo.times_s) else 0.0
@@ -368,6 +373,6 @@ def _count_services(states: list[_FlowState]) -> dict[str, int]:
 
 def run_simulation(cfg: dict, router: Router, policy: WeightPolicy | None = None,
                    topo: TopologyData | None = None, flows: list[Flow] | None = None,
-                   seed: int | None = None) -> SimResult:
+                   seed: int | None = None, trace=None) -> SimResult:
     """Tiện ích: tạo Engine và chạy."""
-    return Engine(cfg, router, policy, topo=topo, flows=flows, seed=seed).run()
+    return Engine(cfg, router, policy, topo=topo, flows=flows, seed=seed, trace=trace).run()

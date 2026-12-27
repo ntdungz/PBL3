@@ -113,6 +113,7 @@ PBL3/
 ├── sim/                        # LEO network simulator, priority queue, eclipse energy
 ├── tests/                      # Unit & integration test suite
 ├── topology/                   # Constellation loaders (Walker fallback & Hypatia)
+├── viz/                        # 3D Cesium viewer: trace recorder, CZML export, local server
 └── weights/                    # WeightPolicy implementations (LLM policy, fixed fallback)
 ```
 
@@ -150,6 +151,24 @@ OPENAI_MODEL=cx/gpt-6-luna(high)
 .venv/bin/python -m analysis.plots results/core_leo_starlink_eval
 ```
 `analysis.plots` writes `runs.csv`, `summary.csv`, `tables.md` and `plots/*.png` into the given results folder. Copy `plots/*.png` to `docs/figures/<scenario>/` to update the README figures. Existing result files are skipped, so an interrupted sweep can be resumed by re-running the same command.
+
+### 3D Visualization (CesiumJS)
+Re-runs one scenario with a trace recorder and opens an interactive 3D globe: satellites coloured by
+battery level (grey = shut down), ISLs coloured by load, the Earth's shadow cylinder, hotspot ground
+stations, six sample flow paths, and a side panel with per-slot metrics plus the LLM weights and
+reasoning of the current epoch. Switch methods in the panel to compare them at the same moment.
+```bash
+# Telesat ×3, seed 1: Min-delay, DQ-Dijkstra, GA-LLM-RAG (~1.5 min; LLM replies come from llm_cache/)
+.venv/bin/python -m viz.export --scenario core_leo_telesat --load 3 --seed 1 --serve
+# Starlink: show only loaded ISLs to keep the browser fast
+.venv/bin/python -m viz.export --scenario core_leo_starlink --load 3 --seed 1 --isl loaded
+# re-open an exported run later
+.venv/bin/python -m viz.serve core_leo_telesat_load3_seed1
+```
+Output goes to `results/viz/<name>/`. The viewer loads CesiumJS from a CDN, so it needs an Internet
+connection. Without a token it uses the NaturalEarthII imagery bundled with CesiumJS; set
+`CESIUM_ION_TOKEN=<token>` in `.env` to use Cesium ion satellite imagery. The trace recorder only reads
+the simulator state, so traced runs give the same results as `experiments.run`.
 
 ### Run Tests
 ```bash

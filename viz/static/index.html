@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CORE-LEO 3D – mô phỏng mạng vệ tinh</title>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+  html, body, #cesium { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .box { position: absolute; background: rgba(20, 24, 33, 0.88); color: #e8ecf3; border-radius: 8px;
+    padding: 10px 12px; font-size: 13px; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+  #panel { top: 10px; left: 10px; width: 330px; max-height: calc(100% - 215px); overflow-y: auto; }
+  #legend { bottom: 34px; right: 10px; width: 230px; }
+  h1 { font-size: 15px; margin: 0 0 6px; }
+  h2 { font-size: 12px; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .04em; color: #9fb0c8; }
+  select { width: 100%; padding: 4px; font-size: 13px; background: #2a3142; color: #e8ecf3;
+    border: 1px solid #47506a; border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 1px 0; }
+  td.v { text-align: right; font-variant-numeric: tabular-nums; }
+  .muted { color: #9fb0c8; font-size: 12px; }
+  .sw { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px;
+    vertical-align: -1px; border: 1px solid #000; }
+  .ln { display: inline-block; width: 18px; height: 4px; margin-right: 6px; vertical-align: 3px; border-radius: 2px; }
+  #reason { white-space: pre-wrap; background: #1b2030; border-radius: 4px; padding: 6px; font-size: 12px;
+    max-height: 150px; overflow-y: auto; }
+  label { margin-right: 10px; white-space: nowrap; cursor: pointer; }
+  .wt td { font-size: 12px; } .wt th { font-size: 11px; color: #9fb0c8; font-weight: normal; text-align: right; }
+  .wt th:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<div id="cesium"></div>
+
+<div id="panel" class="box">
+  <h1>CORE-LEO 3D</h1>
+  <div class="muted" id="run"></div>
+  <h2>Phương pháp</h2>
+  <select id="method"></select>
+  <div class="muted" id="summary" style="margin-top:4px"></div>
+
+  <h2>Trạng thái mạng</h2>
+  <table>
+    <tr><td>Thời điểm</td><td class="v" id="s_t">–</td></tr>
+    <tr><td>Luồng đang hoạt động</td><td class="v" id="s_active">–</td></tr>
+    <tr><td>Mất gói (TB 10 s)</td><td class="v" id="s_loss">–</td></tr>
+    <tr><td>Hàng đợi TB mỗi vệ tinh</td><td class="v" id="s_queue">–</td></tr>
+    <tr><td>Liên kết nghẽn</td><td class="v" id="s_cong">–</td></tr>
+    <tr><td>Vệ tinh trong vùng tối</td><td class="v" id="s_ecl">–</td></tr>
+    <tr><td>Vệ tinh ngắt do cạn pin</td><td class="v" id="s_dep">–</td></tr>
+    <tr><td>SoC nhỏ nhất</td><td class="v" id="s_soc">–</td></tr>
+  </table>
+
+  <div id="llm" style="display:none">
+    <h2>Trọng số chu kỳ <span id="ep"></span></h2>
+    <table class="wt"><thead><tr><th>Dịch vụ</th><th>trễ</th><th>nghẽn</th><th>năng lượng</th></tr></thead>
+      <tbody id="weights"></tbody></table>
+    <h2>Lý giải của LLM</h2>
+    <div id="reason"></div>
+  </div>
+
+  <h2>Luồng mẫu</h2>
+  <div id="flows" class="muted"></div>
+
+  <h2>Đối tượng đang chọn</h2>
+  <div id="sel" class="muted">Bấm vào một vệ tinh để xem mức pin.</div>
+
+  <h2>Hiển thị</h2>
+  <label><input type="checkbox" id="c_isl" checked> ISL</label>
+  <label><input type="checkbox" id="c_path" checked> Luồng mẫu</label>
+  <label><input type="checkbox" id="c_ecl" checked> Vùng tối</label>
+  <label><input type="checkbox" id="c_gs" checked> Trạm</label>
+</div>
+
+<div id="legend" class="box">
+  <b>Vệ tinh (mức pin)</b><br>
+  <span class="sw" style="background:#2ecc71"></span>SoC ≥ 0,6<br>
+  <span class="sw" style="background:#f1c40f"></span>0,4 – 0,6<br>
+  <span class="sw" style="background:#e67e22"></span>ngưỡng an toàn – 0,4<br>
+  <span class="sw" style="background:#e74c3c"></span>dưới ngưỡng an toàn<br>
+  <span class="sw" style="background:#6e6e6e"></span>tạm ngắt do cạn pin<br>
+  <span class="sw" style="background:#9b59b6"></span>hỏng<br>
+  <b>ISL (tải)</b><br>
+  <span class="ln" style="background:rgba(120,170,220,.6)"></span>&lt; 30 %
+  <span class="ln" style="background:#f1c40f;margin-left:6px"></span>30–70 %<br>
+  <span class="ln" style="background:#e67e22"></span>70–100 %
+  <span class="ln" style="background:#e74c3c;margin-left:6px"></span>quá tải<br>
+  <b>Luồng mẫu</b><br>
+  <span class="ln" style="background:#00e5ff"></span>nhạy trễ
+  <span class="ln" style="background:#ff40d2;margin-left:6px"></span>băng thông<br>
+  <span class="ln" style="background:#fff"></span>best-effort
+  <span class="sw" style="background:#ff3b30;margin-left:6px"></span>điểm nóng
+</div>
+
+<script src="viewer.js"></script>
+</body>
+</html>
