@@ -13,15 +13,15 @@ The system implements a **two-level control architecture**:
 
 ## 1. System Architecture
 
-![CORE-LEO Architecture](docs/figures/architecture.png)
+![CORE-LEO Architecture](docs/figures/core_leo_architecture.png)
 
 *Two-level control loop of CORE-LEO. In the simulator block, the thick line is a selected route between two ground stations (triangles), and the hollow circle is a satellite shut down on low battery.*
 
 ### How Each Component Works
 
 1. **State Telemetry & 12-D StateVectorizer (`rag/vectorizer.py`):** Encodes network state (`queue_mean`, `queue_p90`, `n_hot_sats`, `n_congested_links`, `n_low_battery_sats`, `n_failed_nodes`, `load_ratio`, recent loss/delay, and the 3-service mix) into a z-scored, L2-normalized 12-dimensional feature vector.
-2. **RAG Knowledge Base (`rag/__init__.py`, `rag/qdrant_store.py`, `data/kb/core_leo_kb.jsonl`):** Stores 48 historical optimal `(state → best_weights)` cases across 4 stress scenarios (`eclipse_east`, `eclipse_west`, `eclipse_failure`, `eclipse_low_bat`) and retrieves the Top-$K$ nearest cases via cosine similarity (`FAISS IndexFlatIP` or `Qdrant`).
-3. **LLM Policy + Reflection (`weights/llm_policy.py`, `llm/client.py`):** Calls an OpenAI-compatible LLM (`cx/gpt-6-luna(high)`) with the current telemetry, Top-$K$ retrieved cases, and 3-epoch reflection history to reason about service weights.
+2. **RAG Knowledge Base (`rag/__init__.py`, `rag/qdrant_store.py`, `data/kb/core_leo_kb.jsonl`):** Stores 48 historical optimal `(state → best_weights)` cases across 4 stress scenarios (`eclipse_east`, `eclipse_west`, `eclipse_failure`, `eclipse_low_bat`) and retrieves the Top-K nearest cases via cosine similarity (`FAISS IndexFlatIP` or `Qdrant`).
+3. **LLM Policy + Reflection (`weights/llm_policy.py`, `llm/client.py`):** Calls an OpenAI-compatible LLM (`cx/gpt-6-luna(high)`) with the current telemetry, Top-K retrieved cases, and 3-epoch reflection history to reason about service weights.
 4. **Guardrails (`llm/guardrails.py`):** Projects weights onto the bounded simplex $[0.05, 0.90]$ ($\sum w = 1.0$ per service) and falls back to `FixedWeights` if any schema or network error occurs.
 5. **GA Scheduler (`routing/ga_router.py`, `ga/scheduler.py`):** Evaluates candidate paths against $J = \sum (w_d D + w_c C + w_e E) + \text{penalties}$ with tournament selection, uniform crossover and elitism (1-opt local search is available but off by default).
 
@@ -102,7 +102,7 @@ Starlink figures (same layout) are in [`docs/figures/core_leo_starlink/`](docs/f
 ```text
 PBL3/
 ├── analysis/
-│   ├── draw_arch.py                       # Generates docs/figures/architecture.png
+│   ├── draw_arch.py                       # Generates docs/figures/core_leo_architecture.png
 │   └── plots.py                           # Aggregates runs and generates evaluation plots
 ├── configs/
 │   ├── default.yaml                       # Default simulation, GA, LLM, and RAG config

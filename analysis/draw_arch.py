@@ -1,4 +1,4 @@
-"""Vẽ sơ đồ kiến trúc hai tầng CORE-LEO -> docs/figures/architecture.png.
+"""Vẽ sơ đồ kiến trúc hai tầng CORE-LEO -> docs/figures/core_leo_architecture.png.
 
     python -m analysis.draw_arch [--lang en|vi] [--out PATH]
 
@@ -180,7 +180,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Vẽ sơ đồ kiến trúc CORE-LEO")
     ap.add_argument("--lang", choices=("en", "vi"), default="en")
     ap.add_argument("--out", type=Path,
-                    default=Path(__file__).resolve().parent.parent / "docs" / "figures" / "architecture.png")
+                    default=Path(__file__).resolve().parent.parent / "docs" / "figures" / "core_leo_architecture.png")
     a = ap.parse_args()
     draw(a.out, LABELS_VI if a.lang == "vi" else LABELS_EN)
     print(f"Saved {a.out}")
