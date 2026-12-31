@@ -1,0 +1,27 @@
+# Cấu hình dựng kho RAG data/kb_pub: chòm 66 vệ tinh như kho cũ (core_leo), thông số liên kết như pub_telesat.
+constellation:
+  source: walker_fallback
+
+links: {isl_rate_mbps: 10000, gsl_rate_mbps: 50000}
+
+traffic:
+  services:                      # mỗi "luồng" = gộp 250 luồng người dùng 2/20/5 Mbps ⇒ 0,5/5/1,25 Gbps,
+                                 # nằm trong dải 0-5 Gbps mỗi nhu cầu [W, Table 2]; thời gian sống vẫn 30 s
+    delay_sensitive:     {rate_mbps: 500,  max_delay_ms: 100, size_mb: 15000}
+    bandwidth_sensitive: {rate_mbps: 5000, max_loss: 0.01,    size_mb: 150000}
+    best_effort:         {rate_mbps: 1250,                    size_mb: 37500}
+  hotspots:
+    - {city: Tokyo, weight: 4, t_start: 60, t_end: 480}
+    - {city: Shanghai, weight: 4, t_start: 60, t_end: 480}
+
+queue:
+  capacity_packets: 1000         # [S, Table 1b]
+  priority:
+    n_classes: 3
+    service_class: {delay_sensitive: 0, bandwidth_sensitive: 1, best_effort: 2}
+
+rag: {kb_dir: data/kb_pub}       # kho kinh nghiệm dựng lại
+
+llm:
+  provider: openai
+  call_mode: on_anomaly

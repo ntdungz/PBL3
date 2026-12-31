@@ -1,0 +1,39 @@
+# Starlink lớp vỏ 1 (1584 vệ tinh), thông số công bố.
+# Nguồn: [T] telesat.com "A new level of secure satellite gateways"; [N] Telesat tại NIST 28/06/2022;
+#   [X] starlink.com/technology; [S] arXiv 2601.10083; [W] arXiv 2411.15433;
+#   [C] CORE-LEO arXiv 2606.15076. Chi tiết: THONG_SO_CONG_BO.md
+constellation:
+  source: satgenpy
+  num_planes: 72
+  sats_per_plane: 22
+  altitude_km: 550
+  inclination_deg: 53
+  phase_offset: 39
+  raan_spread_deg: 360
+  min_elevation_deg: 25
+
+links:
+  isl_rate_mbps: 200000          # 3 laser, tối đa 200 Gbps mỗi laser [X]
+  gsl_rate_mbps: 20000           # 20 Gbps anten mảng pha xuống mặt đất [S, tr. 1]
+
+traffic:
+  services:                      # mỗi "luồng" = gộp 250 luồng người dùng 2/20/5 Mbps ⇒ 0,5/5/1,25 Gbps,
+                                 # nằm trong dải 0-5 Gbps mỗi nhu cầu [W, Table 2]; thời gian sống vẫn 30 s
+    delay_sensitive:     {rate_mbps: 500,  max_delay_ms: 100, size_mb: 15000}
+    bandwidth_sensitive: {rate_mbps: 5000, max_loss: 0.01,    size_mb: 150000}
+    best_effort:         {rate_mbps: 1250,                    size_mb: 37500}
+  hotspots:
+    - {city: Tokyo, weight: 4, t_start: 60, t_end: 480}
+    - {city: Shanghai, weight: 4, t_start: 60, t_end: 480}
+
+queue:
+  capacity_packets: 1000         # [S, Table 1b]
+  priority:
+    n_classes: 3
+    service_class: {delay_sensitive: 0, bandwidth_sensitive: 1, best_effort: 2}
+
+rag: {kb_dir: data/kb_pub}       # kho kinh nghiệm dựng lại
+
+llm:
+  provider: openai
+  call_mode: on_anomaly

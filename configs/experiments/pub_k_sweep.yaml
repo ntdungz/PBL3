@@ -1,0 +1,14 @@
+# Khảo sát K với thông số công bố. Cùng thiết kế với mục "Lựa chọn số đường ứng viên K" của báo cáo:
+# Telesat, tải 3 và 4, seed 11-13 (khác seed đánh giá 1-3 và seed dựng kho 101), trọng số cố định, không gọi LLM.
+#   .venv/bin/python -m experiments.k_sweep configs/experiments/pub_k_sweep.yaml --workers 12
+name: pub_k_sweep
+ks: [1, 2, 3, 5, 7, 10]
+overrides:
+  sim: {duration_s: 300}
+  ga: {time_limit_s: null}
+weight_grid: {default: null}
+stages:
+  telesat: {scenario: pub_telesat, method: "GA-W:default", loads: [3, 4], seeds: [11, 12, 13]}
+  # đo thời gian: chạy tuần tự từng lần một, không tranh CPU; lưu ở pub_k_sweep_timing/
+  timing:  {scenario: pub_telesat, method: "GA-W:default", loads: [3, 4], seeds: [11], workers: 1, suffix: _timing,
+            overrides: {sim: {duration_s: 125}}}

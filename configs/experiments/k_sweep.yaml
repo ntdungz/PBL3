@@ -1,0 +1,26 @@
+# Khảo sát số đường ứng viên K = 1..10 (candidates.k), mọi tham số khác giữ như báo cáo.
+#   .venv/bin/python -m experiments.k_sweep configs/experiments/k_sweep.yaml [--stages telesat starlink llm timing diag]
+#   .venv/bin/python -m analysis.plot_k_sweep results/k_sweep
+#
+# Tiêu chí chọn K, CHỐT TRƯỚC KHI CHẠY (2026-12-28):
+#   score = mất gói (%) + vi phạm QoS (% luồng), đúng hàm mục tiêu (16a) của báo cáo; càng thấp càng tốt.
+#   K được chọn = K NHỎ NHẤT có score không kém K tốt nhất quá 1 sai số chuẩn của hiệu ghép cặp
+#   theo (tải, seed) (luật "1 standard error"): chất lượng ngang nhau thì lấy K rẻ hơn.
+#   Nếu K được chọn khác 5 thì báo cáo đúng như vậy.
+#
+# GA-W:default = GA với trọng số cố định: tách riêng ảnh hưởng của K khỏi biến động của LLM.
+name: k_sweep
+ks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+overrides:
+  sim: {duration_s: 300}
+  ga: {time_limit_s: null}        # không cắt giờ: K lớn không bị thiệt vì máy bận
+weight_grid: {default: null}
+stages:
+  telesat:  {scenario: core_leo_telesat,  method: "GA-W:default", loads: [2, 3, 4], seeds: [1, 2, 3, 4, 5]}
+  starlink: {scenario: core_leo_starlink, method: "GA-W:default", loads: [3], seeds: [1, 2, 3]}
+  llm:      {scenario: core_leo_telesat,  method: GA-LLM-RAG,     loads: [3], seeds: [1, 2, 3]}
+  # đo thời gian: chạy tuần tự từng lần một, không tranh CPU; lưu ở k_sweep_timing/
+  timing:   {scenario: core_leo_telesat,  method: "GA-W:default", loads: [3], seeds: [1], workers: 1, suffix: _timing,
+             overrides: {sim: {duration_s: 125}}}
+  # chẩn đoán: chất lượng của ứng viên thứ 1..10 và GA có chọn chúng không
+  diag:     {scenario: core_leo_telesat,  method: "GA-W:default", loads: [3], seeds: [1, 2, 3]}

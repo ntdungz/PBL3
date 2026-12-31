@@ -1,0 +1,13 @@
+# Đánh giá với thông số công bố: 2 chòm × 5 phương pháp × 3 tải × 3 seed (cùng thiết kế với báo cáo).
+#   .venv/bin/python -m experiments.build_kb_pub
+#   .venv/bin/python -m experiments.sweep configs/experiments/pub_eval.yaml --workers 12
+name: pub_eval
+scenarios: [pub_telesat, pub_starlink]
+methods: [Min-delay, DQ-Dijkstra, "GA-W:default", GA-KNN, GA-LLM-RAG]
+loads: [2, 3, 4]
+seeds: [1, 2, 3]
+overrides:
+  sim: {duration_s: 300}
+  ga: {time_limit_s: null}
+weight_grid:
+  default: null
