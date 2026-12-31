@@ -2,28 +2,28 @@
 
 **CORE-LEO: Two-Level LLM + RAG + Genetic Algorithm Routing for LEO Satellite Networks**
 
-A simulation and evaluation framework for **Quality-of-Service (QoS) routing in LEO satellite constellations** (Telesat 351-satellite Walker constellation with eclipse-induced battery shutdowns and hotspot congestion).
+A simulation and evaluation framework for **Quality-of-Service (QoS) routing in LEO satellite constellations** (Telesat 351 satellites and Starlink shell 1 with 1584 satellites, published link rates, hotspot congestion).
 
 The system implements a **two-level control architecture**:
 
-- **Upper Level (Slow Control Plane, per epoch $\Delta T = 60\text{ s}$):** An LLM policy agent (`GA-LLM-RAG`) augmented with **RAG** (`FAISS` / `Qdrant` over a 48-case multi-scenario knowledge base) and **Reflection** (last 3 epochs KPI history) tunes per-service objective weights $(w_d, w_c, w_e)$ under simplex guardrails.
+- **Upper Level (Slow Control Plane, per epoch $\Delta T = 60\text{ s}$):** An LLM policy agent (`GA-LLM-RAG`) augmented with **RAG** (`FAISS` / `Qdrant` over a 374-case knowledge base) and **Reflection** (last 3 epochs KPI history) tunes per-service objective weights $(w_d, w_c)$ under simplex guardrails.
   - In the evaluated configs the LLM is called only when the state is anomalous (`llm.call_mode: on_anomaly`); otherwise the previous weights are kept.
   - Queue priority classes are a fixed per-service mapping; letting the LLM set them is implemented but off (`llm.control_priority: false`) and not evaluated.
-- **Lower Level (Fast Optimization Plane, per slot $\Delta t = 1\text{ s}$ / epoch):** A **Genetic Algorithm (`GARouter`)** selects optimal paths for all active flows from $K=5$ penalty-Dijkstra candidates, minimizing delay, queue congestion, and energy cost over a discrete-time LEO simulator with eclipse shadow physics and multi-class priority queues.
+- **Lower Level (Fast Optimization Plane, per slot $\Delta t = 1\text{ s}$ / epoch):** A **Genetic Algorithm (`GARouter`)** selects optimal paths for all active flows from $K=5$ penalty-Dijkstra candidates, minimizing delay and congestion over a discrete-time LEO simulator with multi-class priority queues.
 
 ## 1. System Architecture
 
 ![CORE-LEO Architecture](docs/figures/core_leo_architecture.png)
 
-*Two-level control loop of CORE-LEO. In the simulator block, the thick line is a selected route between two ground stations (triangles), and the hollow circle is a satellite shut down on low battery.*
+*Two-level control loop of CORE-LEO. In the simulator block, the thick line is a selected route between two ground stations (triangles), and the hollow circle is a failed satellite.*
 
 ### How Each Component Works
 
-1. **State Telemetry & 12-D StateVectorizer (`rag/vectorizer.py`):** Encodes network state (`queue_mean`, `queue_p90`, `n_hot_sats`, `n_congested_links`, `n_low_battery_sats`, `n_failed_nodes`, `load_ratio`, recent loss/delay, and the 3-service mix) into a z-scored, L2-normalized 12-dimensional feature vector.
-2. **RAG Knowledge Base (`rag/__init__.py`, `rag/qdrant_store.py`, `data/kb/core_leo_kb.jsonl`):** Stores 48 historical optimal `(state → best_weights)` cases across 4 stress scenarios (`eclipse_east`, `eclipse_west`, `eclipse_failure`, `eclipse_low_bat`) and retrieves the Top-K nearest cases via cosine similarity (`FAISS IndexFlatIP` or `Qdrant`).
-3. **LLM Policy + Reflection (`weights/llm_policy.py`, `llm/client.py`):** Calls an OpenAI-compatible LLM (`cx/gpt-6-luna(high)`) with the current telemetry, Top-K retrieved cases, and 3-epoch reflection history to reason about service weights.
-4. **Guardrails (`llm/guardrails.py`):** Projects weights onto the bounded simplex $[0.05, 0.90]$ ($\sum w = 1.0$ per service) and falls back to `FixedWeights` if any schema or network error occurs.
-5. **GA Scheduler (`routing/ga_router.py`, `ga/scheduler.py`):** Evaluates candidate paths against $J = \sum (w_d D + w_c C + w_e E) + \text{penalties}$ with tournament selection, uniform crossover and elitism (1-opt local search is available but off by default).
+1. **State Telemetry & 11-D StateVectorizer (`rag/vectorizer.py`):** Encodes network state (`queue_mean`, `queue_p90`, `n_hot_sats`, `n_congested_links`, `n_failed_nodes`, `load_ratio`, recent loss/delay, and the 3-service mix) into a z-scored, L2-normalized 11-dimensional feature vector.
+2. **RAG Knowledge Base (`rag/__init__.py`, `rag/qdrant_store.py`, `data/kb_pub/core_leo_kb.jsonl`):** Stores 374 historical `(state → best_weights)` cases (200 from a 66-satellite constellation, 174 from Telesat; 5 scenarios × 4 loads × 2 seeds, epochs where all candidate weights tie are dropped) and retrieves the Top-K nearest cases via cosine similarity (`FAISS IndexFlatIP` or `Qdrant`).
+3. **LLM Policy + Reflection (`weights/llm_policy.py`, `llm/client.py`):** Calls an OpenAI-compatible LLM (`claude-sonnet-5-5` in the results below) with the current telemetry, Top-K retrieved cases, and 3-epoch reflection history to reason about service weights.
+4. **Guardrails (`llm/guardrails.py`):** Projects weights onto the bounded simplex $[0.10, 0.90]$ ($\sum w = 1.0$ per service) and falls back to `FixedWeights` if any schema or network error occurs.
+5. **GA Scheduler (`routing/ga_router.py`, `ga/scheduler.py`):** Evaluates candidate paths against $J = \sum (w_d D + w_c C) + \text{penalties}$ with tournament selection, uniform crossover and elitism (1-opt local search is available but off by default).
 
 ## 2. Evaluated Methods
 
@@ -39,63 +39,58 @@ The proposed `GA-LLM-RAG` is compared against two Dijkstra baselines and two GA 
 
 ## 3. Experimental Results
 
-Each method is run at `load_scale` ∈ {2, 3, 4} with seeds {1, 2, 3} (`duration: 300 s`, `decision_epoch: 60 s`, eclipse shadow + battery hysteresis `0.15 / 0.25`, regional hotspots). The GA time limit is disabled (`ga.time_limit_s: null`) so every GA method runs the full number of generations and results do not depend on CPU load. Tables report `load_scale: 3`, mean ± std over 3 seeds.
+Published link rates (Telesat ISL 10 / GSL 50 Gbps, Starlink ISL 200 / GSL 20 Gbps), 1000-packet queues, flows of 0.5 / 5 / 1.25 Gbps, regional hotspots, seeds {1, 2, 3} (`duration: 300 s`, `decision_epoch: 60 s`). Telesat is run at `load_scale` ∈ {2, 3, 4} and Starlink at {2, 3, 4, 12}. The GA time limit is disabled (`ga.time_limit_s: null`) so every GA method runs the full number of generations and results do not depend on CPU load. The tables report the load where each network becomes congested, mean ± std over 3 seeds.
 
-### Telesat 351 satellites (`core_leo_telesat_nolimit`)
+### Telesat 351 satellites (`pub_telesat`, load ×3)
 
-`27 planes × 13 sats`, `isl_rate_mbps: 40`.
+| Method | Packet Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Gbps) ↑ |
+| :--- | :---: | :---: | :---: | :---: |
+| `Min-delay` | 9.41 ± 0.31% | 10.92 ± 0.35% | **37.25** | 311.6 |
+| `DQ-Dijkstra` | 5.78 ± 0.11% | 10.27 ± 0.47% | 37.99 | 324.0 |
+| `GA-W:default` | 1.01 ± 0.23% | **2.80 ± 0.14%** | 40.11 | 340.4 |
+| `GA-KNN` | 1.01 ± 0.21% | 3.14 ± 0.45% | 40.10 | 340.5 |
+| `GA-LLM-RAG` | **0.97 ± 0.25%** | 3.19 ± 0.53% | 40.10 | **340.6** |
 
-| Method | Packet Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Mbps) ↑ | LLM decide (s) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `Min-delay` | 9.57 ± 0.26% | 11.47 ± 0.43% | 57.83 | 1244.2 | – |
-| `DQ-Dijkstra` | 4.81 ± 0.75% | 9.60 ± 0.17% | 60.66 | 1309.4 | – |
-| `GA-W:default` | 1.06 ± 0.17% | 2.55 ± 0.51% | 45.48 | 1361.1 | – |
-| `GA-KNN` | 0.97 ± 0.15% | **2.21 ± 0.28%** | 45.55 | 1362.4 | – |
-| `GA-LLM-RAG` | **0.79 ± 0.06%** | 2.47 ± 0.46% | **45.43** | **1364.9** | 2.29 |
+### Starlink shell 1, 1584 satellites (`pub_starlink`, load ×12)
 
-### Starlink shell 1, 1584 satellites (`core_leo_starlink_eval`)
+`72 planes × 22 sats`, 550 km, 53°, topology generated with Hypatia `satgenpy` (TLE + SGP4), same traffic settings as Telesat.
 
-`72 planes × 22 sats`, 550 km, 53°, topology generated with Hypatia `satgenpy` (TLE + SGP4), same traffic/energy settings as Telesat.
-
-| Method | Packet Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Mbps) ↑ | LLM decide (s) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `Min-delay` | 7.52 ± 0.51% | 11.43 ± 0.10% | 66.33 | 1272.2 | – |
-| `DQ-Dijkstra` | 4.16 ± 0.38% | 9.87 ± 0.74% | 67.56 | 1318.6 | – |
-| `GA-W:default` | 0.80 ± 0.03% | 3.36 ± 0.38% | 49.96 | **1364.7** | – |
-| `GA-KNN` | 0.98 ± 0.11% | 3.68 ± 0.16% | 49.81 | 1362.2 | – |
-| `GA-LLM-RAG` | **0.80 ± 0.14%** | **3.21 ± 0.06%** | **49.77** | **1364.7** | 4.25 |
-
-`LLM decide (s)` is averaged over all decision epochs, including those where the LLM was not called, so the latency of an actual call is at least this high.
+| Method | Packet Loss Rate ↓ | QoS Violation Rate ↓ | Avg Delay (ms) ↓ | Throughput (Gbps) ↑ |
+| :--- | :---: | :---: | :---: | :---: |
+| `Min-delay` | 0.87 ± 0.02% | 2.39 ± 0.21% | 42.78 | 1409.9 |
+| `DQ-Dijkstra` | 0.74 ± 0.06% | 2.23 ± 0.26% | **42.77** | 1411.7 |
+| `GA-W:default` | 0.08 ± 0.01% | 0.96 ± 0.13% | 43.58 | 1421.2 |
+| `GA-KNN` | **0.06 ± 0.01%** | **0.91 ± 0.22%** | 43.59 | 1421.4 |
+| `GA-LLM-RAG` | **0.06 ± 0.02%** | **0.91 ± 0.11%** | 43.54 | **1421.5** |
 
 ### QoS violation rate across loads (%, mean of 3 seeds)
 
 | Constellation | Load | `Min-delay` | `DQ-Dijkstra` | `GA-W:default` | `GA-KNN` | `GA-LLM-RAG` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Telesat | ×2 | 8.05 | 5.93 | **0.63** | 0.71 | 0.76 |
-| Telesat | ×3 | 11.47 | 9.60 | 2.55 | **2.21** | 2.47 |
-| Telesat | ×4 | 14.60 | 12.93 | 7.10 | **6.46** | 7.30 |
-| Starlink | ×2 | 7.95 | 6.23 | 1.95 | 1.82 | **1.79** |
-| Starlink | ×3 | 11.43 | 9.87 | 3.36 | 3.68 | **3.21** |
-| Starlink | ×4 | 14.76 | 12.70 | **5.97** | 6.75 | 6.12 |
+| Telesat | ×2 | 7.94 | 6.64 | 1.24 | **0.70** | 0.92 |
+| Telesat | ×3 | 10.92 | 10.27 | **2.80** | 3.14 | 3.19 |
+| Telesat | ×4 | 13.86 | 12.91 | **5.50** | 5.75 | 5.62 |
+| Starlink | ×2 | 0.90 | 0.90 | 0.90 | 0.92 | 0.90 |
+| Starlink | ×3 | 0.78 | 0.78 | 0.78 | 0.78 | 0.78 |
+| Starlink | ×4 | 0.92 | 0.92 | 0.92 | 0.92 | 0.92 |
+| Starlink | ×12 | 2.39 | 2.23 | 0.96 | **0.91** | **0.91** |
 
 ### Key Takeaways
 
-- **Most of the gain comes from the GA, not the LLM.** GA (joint load-aware path assignment) vs `Min-delay`: about **−89%** packet loss on both constellations, **−78% / −71%** QoS violations (Telesat / Starlink) and **−21% / −25%** average delay. Loads ×2 and ×4 show the same trend.
-- **Weight policy (`GA-W:default` vs `GA-KNN` vs `GA-LLM-RAG`):** averaged over 9 (load, seed) pairs, all differences are below 0.4 percentage points; at a single load the largest gap is 0.84 points (Telesat ×4, QoS, in favour of `GA-KNN`). With 3 seeds these results do not show a consistent benefit of the LLM over fixed weights. Penalty terms make up 66–88% of the GA objective at loads ×3–×4, so the weights mostly break ties between near-equivalent paths.
-- **LLM vs KNN:** on Telesat `GA-KNN` has the lowest QoS violation (LLM better in 2/9 pairs); on Starlink `GA-KNN` falls below the default weights while `GA-LLM-RAG` beats KNN in 7/9 pairs (QoS) and 8/9 pairs (loss). The KB was built on the 66-satellite `core_leo` constellation; the LLM can discard retrieved cases that do not fit, KNN cannot.
-- **LLM robustness:** 0/90 decision epochs fell back to fixed weights. This count includes epochs where the LLM was not called.
+- **Most of the gain comes from the GA, not the LLM.** GA with fixed weights vs `Min-delay` when the network is congested (Telesat ×3 / Starlink ×12): **−89% / −91%** packet loss and **−74% / −60%** QoS violations, at the cost of 0.8–2.9 ms more average delay.
+- **Weight policy (`GA-W:default` vs `GA-KNN` vs `GA-LLM-RAG`):** averaged over the 9 Telesat (load, seed) pairs, the differences between `GA-LLM-RAG` and the other two are below 0.1 percentage points in both loss and QoS violations. With 3 seeds these results do not show a consistent benefit of the LLM over fixed weights. Penalty terms make up 53–76% of the GA objective on Telesat at loads ×3–×4, so the weights mostly break ties between near-equivalent paths.
+- **Starlink at loads ×2–×4 is not congested**, so all methods give the same loss and nearly the same QoS violation rate. The remaining violations are delay-sensitive flows over the 100 ms limit, which `Min-delay` also violates.
+- **LLM robustness:** the LLM was called in 54 of 105 decision epochs and never fell back to fixed weights; a call takes 2.6 s (median) and 10.1 s at most.
 
-### Visual Comparison (Telesat, mean ± std vs load)
+### Visual Comparison (both constellations, mean ± std vs load)
 
 | Packet Loss Rate | QoS Violation Rate |
 | :---: | :---: |
-| ![Loss Rate](docs/figures/core_leo_telesat/loss_rate.png) | ![QoS Violation Rate](docs/figures/core_leo_telesat/qos_violation_rate.png) |
+| ![Loss Rate](docs/figures/pub_eval/loss_rate.png) | ![QoS Violation Rate](docs/figures/pub_eval/qos_violation_rate.png) |
 
 | Average Delay (ms) | Throughput (Mbps) |
 | :---: | :---: |
-| ![Delay](docs/figures/core_leo_telesat/delay_ms.png) | ![Throughput](docs/figures/core_leo_telesat/throughput_mbps.png) |
-
-Starlink figures (same layout) are in [`docs/figures/core_leo_starlink/`](docs/figures/core_leo_starlink/).
+| ![Delay](docs/figures/pub_eval/delay_ms.png) | ![Throughput](docs/figures/pub_eval/throughput_mbps.png) |
 
 ## 4. Repository Structure
 
@@ -103,24 +98,26 @@ Starlink figures (same layout) are in [`docs/figures/core_leo_starlink/`](docs/f
 PBL3/
 ├── analysis/
 │   ├── draw_arch.py                       # Generates docs/figures/core_leo_architecture.png
-│   └── plots.py                           # Aggregates runs and generates evaluation plots
+│   ├── plots.py                           # Aggregates runs and generates evaluation plots
+│   ├── pub_tables.py                      # Result tables and paired comparisons
+│   ├── plot_k_sweep.py                    # Plots the K sweep
+│   └── report_figs.py                     # Figures for the report
 ├── configs/
 │   ├── default.yaml                       # Default simulation, GA, LLM, and RAG config
 │   └── experiments/
-│       ├── core_leo.yaml                  # Base CORE-LEO eclipse scenario
-│       ├── core_leo_noshut.yaml           # Control: CORE-LEO without battery shutdown
-│       ├── core_leo_cmp.yaml              # Sweep: battery shutdown on vs off
-│       ├── core_leo_sens.yaml             # Sweep: GA weight-grid sensitivity on core_leo
-│       ├── core_leo_telesat.yaml          # Telesat 351-sat eclipse + LLM config
-│       ├── core_leo_telesat_eval.yaml     # 4-method evaluation sweep plan
-│       ├── core_leo_telesat_nolimit.yaml  # 5-method × 3 loads × 3 seeds, no GA time limit
-│       ├── core_leo_starlink.yaml         # Starlink shell 1 (72×22) via Hypatia satgenpy
-│       └── core_leo_starlink_eval.yaml    # 5-method × 3 loads × 3 seeds on Starlink
+│       ├── pub_telesat.yaml               # Telesat 351 sats, published link rates
+│       ├── pub_starlink.yaml              # Starlink shell 1 (72×22) via Hypatia satgenpy
+│       ├── pub_eval.yaml                  # Main evaluation: 5 methods × loads × 3 seeds
+│       ├── pub_ablation.yaml              # Ablation scenario with satellite failures
+│       ├── pub_k_sweep.yaml               # Sweep over the number of candidate paths K
+│       ├── pub_kb66.yaml                  # 66-satellite scenario for the knowledge base
+│       └── core_leo*.yaml, k_sweep.yaml   # Earlier 40 Mbps scenarios
 ├── core/                                  # Data types, metrics, priority & critical flow utils
-├── data/kb/                               # Prebuilt 48-entry multi-scenario RAG KB (.jsonl)
-├── docs/figures/                          # Architecture diagram, core_leo_telesat & core_leo_starlink figures
+├── data/kb_pub/                           # Prebuilt 374-entry RAG KB (.jsonl); data/kb/ is for the 40 Mbps scenarios
+├── docs/figures/                          # Architecture diagram, pub_eval result figures
 ├── experiments/
-│   ├── build_kb.py                        # Generates labeled KB entries across stress scenarios
+│   ├── build_kb.py, build_kb_pub.py       # Generate labeled KB entries (40 Mbps / published rates)
+│   ├── ablation_pub.py, k_sweep.py        # Ablation study and K sweep
 │   ├── methods.py                         # Registry: Min-delay, DQ-Dijkstra, GA-W:<name>, GA-KNN, GA-LLM-RAG
 │   ├── run.py                             # Single simulation runner
 │   └── sweep.py                           # Parallel experiment sweep runner
@@ -128,7 +125,7 @@ PBL3/
 ├── llm/                                   # OpenAI-compatible client, prompts, JSON guardrails
 ├── rag/                                   # StateVectorizer, FAISS KBRetriever, QdrantStore
 ├── routing/                               # Dijkstra baselines, candidate generator, GARouter
-├── sim/                                   # LEO network simulator, priority queue, eclipse energy
+├── sim/                                   # LEO network simulator, priority queue, metrics
 ├── tests/                                 # Unit & integration test suite
 ├── topology/                              # Constellation loaders (Walker fallback & Hypatia)
 └── weights/                               # WeightPolicy implementations (KNN, LLM, Fixed fallback)
@@ -149,35 +146,40 @@ Configure `.env` (for `GA-LLM-RAG` live API calls):
 ```env
 OPENAI_BASE_URL=https://llm.tanlinh.dev/v1
 OPENAI_API_KEY=<your-api-key>
-OPENAI_MODEL=cx/gpt-6-luna(high)
+OPENAI_MODEL=cc/claude-sonnet-5-5
 ```
 
 ### Build the RAG Knowledge Base (Optional)
 
-Prebuilt in `data/kb/core_leo_kb.jsonl`. To rebuild it:
+Prebuilt in `data/kb_pub/core_leo_kb.jsonl`. To rebuild it:
 
 ```bash
-.venv/bin/python -m experiments.build_kb --loads 1 2 3 --seeds 101 --duration 240 --out data/kb/core_leo_kb.jsonl
+.venv/bin/python -m experiments.build_kb_pub --workers 12
 ```
 
 > [!WARNING]
-> This overwrites the prebuilt file. It produces the same 48-case layout, but not an identical file: in a rerun, 33/48 cases matched exactly and 9/48 got different `best_weights`. Keep the prebuilt file to use the KB behind the results above.
+> This overwrites the prebuilt file. Keep the prebuilt file to use the KB behind the results above.
 >
-> The retriever loads every `.json`/`.jsonl` file in `data/kb/`, so write experimental KBs to another folder.
+> The retriever loads every `.json`/`.jsonl` file in the KB folder, so write experimental KBs to another folder.
 
 ### Run the Evaluation & Plot Results
 
 ```bash
 # Telesat: 5 methods × 3 loads × 3 seeds (results in Section 3)
-.venv/bin/python -m experiments.sweep configs/experiments/core_leo_telesat_nolimit.yaml --workers 8
-.venv/bin/python -m analysis.plots results/core_leo_telesat_nolimit
+.venv/bin/python -m experiments.sweep configs/experiments/pub_eval.yaml --scenarios pub_telesat --workers 12
 
 # Starlink shell 1 (needs a Hypatia checkout; set constellation.satgenpy_path)
-.venv/bin/python -m experiments.sweep configs/experiments/core_leo_starlink_eval.yaml --workers 8
-.venv/bin/python -m analysis.plots results/core_leo_starlink_eval
+.venv/bin/python -m experiments.sweep configs/experiments/pub_eval.yaml --scenarios pub_starlink --loads 2 3 4 12 --workers 12
+
+.venv/bin/python -m analysis.pub_tables results/pub_eval
+.venv/bin/python -m analysis.plots results/pub_eval
+
+# Ablation study and K sweep
+.venv/bin/python -m experiments.ablation_pub --workers 12
+.venv/bin/python -m experiments.k_sweep configs/experiments/pub_k_sweep.yaml --stages telesat --workers 12
 ```
 
-`analysis.plots` writes `runs.csv`, `summary.csv`, `tables.md` and `plots/*.png` into the given results folder. Copy `plots/*.png` to `docs/figures/<scenario>/` to update the README figures. Existing result files are skipped, so an interrupted sweep can be resumed by re-running the same command.
+`analysis.plots` writes `runs.csv`, `summary.csv`, `tables.md` and `plots/*.png` into the given results folder. Copy `plots/*.png` to `docs/figures/pub_eval/` to update the README figures. Existing result files are skipped, so an interrupted sweep can be resumed by re-running the same command.
 
 ### Run Tests
 
@@ -186,6 +188,6 @@ Prebuilt in `data/kb/core_leo_kb.jsonl`. To rebuild it:
   tests/test_knn_policy.py tests/test_llm_client.py tests/test_llm_guardrails.py \
   tests/test_llm_prompts.py tests/test_methods_llm_rag.py tests/test_prio_queue.py \
   tests/test_qdrant_retriever.py tests/test_rag_retriever.py tests/test_routing_candidates.py \
-  tests/test_routing_dijkstra.py tests/test_sim_eclipse_shutdown.py \
-  tests/test_sim_queue_energy_failures.py tests/test_sim_traffic.py tests/test_weights_policies.py
+  tests/test_routing_dijkstra.py tests/test_sim_queue_failures.py \
+  tests/test_sim_traffic.py tests/test_weights_policies.py
 ```

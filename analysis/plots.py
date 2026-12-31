@@ -22,7 +22,7 @@ import pandas as pd
 
 from core.types import SERVICE_TYPES
 
-# thứ tự cố định → màu cố định theo phương pháp (bảng màu phân loại của skill dataviz)
+# thứ tự cố định → màu cố định theo phương pháp
 METHOD_ORDER = ["Min-delay", "DQ-Dijkstra", "GA-KNN", "GA-LLM-RAG"]
 PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#7a5af8", "#8c8c8c"]
 MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]

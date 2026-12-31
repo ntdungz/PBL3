@@ -27,24 +27,23 @@ LABELS_EN: dict[str, str] = {
     "upper": "Slow loop: weight policy, once per epoch (ΔT = 60 s)",
     "lower": "Fast loop: routing and simulation, slot Δt = 1 s",
     "tel_t": "Network state",
-    "tel_s": "queues, congested links,\nbattery, failures, load,\nloss, delay, service mix",
+    "tel_s": "queues, congested links,\nfailures, load, loss,\ndelay, service mix",
     "rag_t": "Knowledge base",
-    "rag_s": "48 past cases (state, best weights)\ntop-3 by cosine similarity",
+    "rag_s": "374 past cases (state, best weights)\ntop-3 by cosine similarity",
     "ref_t": "Reflection",
     "ref_s": "weights and per-service KPIs\nof the last 3 epochs",
     "llm_t": "LLM policy",
     "llm_s": "picks weights for\neach service class\n\ncalled only when the\nstate is anomalous",
     "grd_t": "Guardrails",
-    "grd_s": "each $w$ in [0.05, 0.90]\n$w_d + w_c + w_e = 1$\n\non error: use\ndefault weights",
+    "grd_s": "each $w$ in [0.10, 0.90]\n$w_d + w_c = 1$\n\non error: use\ndefault weights",
     "sim_t": "LEO network simulator",
-    "sim_s": "3-class priority queues, shutdown on low battery",
-    "sun": "sunlit", "dark": "eclipse",
+    "sim_s": "3-class priority queues, per-flow loss",
     "cand_t": "Candidate paths",
     "cand_s": "$K = 5$ per flow\nYen, congestion-avoiding,\nnoisy re-weighting",
     "ga_t": "Genetic algorithm",
-    "ga_s": "one path per flow, minimizing\n$\\Sigma\\,(w_d D + w_c C + w_e E)$\n+ penalties",
-    "a_vec": "12-D vector", "a_topk": "similar cases", "a_hist": "history", "a_state": "current state",
-    "a_w": "$w_d,\\ w_c,\\ w_e$", "a_net": "topology,\nflows", "a_kp": "paths", "a_routes": "selected routes",
+    "ga_s": "one path per flow, minimizing\n$\\Sigma\\,(w_d D + w_c C)$\n+ penalties",
+    "a_vec": "11-D vector", "a_topk": "similar cases", "a_hist": "history", "a_state": "current state",
+    "a_w": "$w_d,\\ w_c$", "a_net": "topology,\nflows", "a_kp": "paths", "a_routes": "selected routes",
     "a_metrics": "epoch KPIs", "a_fb": "telemetry",
 }
 
@@ -52,24 +51,23 @@ LABELS_VI: dict[str, str] = {
     "upper": "Vòng chậm: chọn trọng số, mỗi chu kỳ một lần (ΔT = 60 s)",
     "lower": "Vòng nhanh: định tuyến và mô phỏng, khe Δt = 1 s",
     "tel_t": "Trạng thái mạng",
-    "tel_s": "hàng đợi, liên kết nghẽn,\npin, sự cố, tải, mất gói,\ntrễ, tỉ lệ dịch vụ",
+    "tel_s": "hàng đợi, liên kết nghẽn,\nsự cố, tải, mất gói,\ntrễ, tỉ lệ dịch vụ",
     "rag_t": "Kho tri thức",
-    "rag_s": "48 ca (trạng thái, trọng số tốt nhất)\ntop-3 theo độ tương đồng cosine",
+    "rag_s": "374 ca (trạng thái, trọng số tốt nhất)\ntop-3 theo độ tương đồng cosine",
     "ref_t": "Reflection",
     "ref_s": "trọng số và KPI theo dịch vụ\ncủa 3 chu kỳ gần nhất",
     "llm_t": "LLM",
     "llm_s": "chọn trọng số cho\ntừng loại dịch vụ\n\nchỉ gọi khi trạng thái\nbất thường",
     "grd_t": "Rào chắn",
-    "grd_s": "mỗi $w$ trong [0.05, 0.90]\n$w_d + w_c + w_e = 1$\n\nkhi lỗi: dùng\ntrọng số mặc định",
+    "grd_s": "mỗi $w$ trong [0.10, 0.90]\n$w_d + w_c = 1$\n\nkhi lỗi: dùng\ntrọng số mặc định",
     "sim_t": "Bộ mô phỏng mạng LEO",
-    "sim_s": "hàng đợi ưu tiên 3 lớp, ngắt vệ tinh khi cạn pin",
-    "sun": "vùng sáng", "dark": "vùng tối",
+    "sim_s": "hàng đợi ưu tiên 3 lớp, rơi gói theo từng luồng",
     "cand_t": "Đường ứng viên",
     "cand_s": "$K = 5$ mỗi luồng\nYen, né nghẽn,\nnhiễu trọng số cạnh",
     "ga_t": "Giải thuật di truyền",
-    "ga_s": "một đường mỗi luồng, cực tiểu\n$\\Sigma\\,(w_d D + w_c C + w_e E)$\n+ các khoản phạt",
-    "a_vec": "vector 12 chiều", "a_topk": "ca tương tự", "a_hist": "lịch sử", "a_state": "trạng thái hiện tại",
-    "a_w": "$w_d,\\ w_c,\\ w_e$", "a_net": "topo,\nluồng", "a_kp": "đường", "a_routes": "đường được chọn",
+    "ga_s": "một đường mỗi luồng, cực tiểu\n$\\Sigma\\,(w_d D + w_c C)$\n+ các khoản phạt",
+    "a_vec": "vector 11 chiều", "a_topk": "ca tương tự", "a_hist": "lịch sử", "a_state": "trạng thái hiện tại",
+    "a_w": "$w_d,\\ w_c$", "a_net": "topo,\nluồng", "a_kp": "đường", "a_routes": "đường được chọn",
     "a_metrics": "KPI chu kỳ", "a_fb": "telemetry",
 }
 
@@ -102,16 +100,11 @@ def _arrow(ax, pts: list[tuple[float, float]], label: str = "", at: tuple[float,
         ax.text(*at, label, ha=ha, va="center", fontsize=9.2, color=INK, linespacing=1.05, zorder=6)
 
 
-def _constellation(ax, x: float, y: float, w: float, h: float, L: dict[str, str]) -> None:
-    """Lưới +Grid 3 x 6 vệ tinh, một phần trong vùng tối, một tuyến GS-GS được tô đậm."""
-    dark_x = x + 0.66 * w
-    ax.add_patch(Rectangle((dark_x, y), x + w - dark_x, h, facecolor="#d6d6d6", edgecolor="none", zorder=3.1))
-    ax.text(x + 0.06, y + h - 0.11, L["sun"], fontsize=8.6, style="italic", va="center", color=MUTED, zorder=5)
-    ax.text(x + w - 0.06, y + h - 0.11, L["dark"], fontsize=8.6, style="italic", va="center", ha="right",
-            color=MUTED, zorder=5)
+def _constellation(ax, x: float, y: float, w: float) -> None:
+    """Lưới +Grid 3 x 6 vệ tinh, một vệ tinh hỏng, một tuyến GS-GS được tô đậm."""
     dx, dy, skew = (w - 0.62) / 5, 0.29, 0.10
     pos = {(r, c): (x + 0.2 + c * dx + r * skew, y + 0.42 + r * dy) for r in range(3) for c in range(6)}
-    off = {(1, 4)}                                     # vệ tinh ngắt vì cạn pin
+    off = {(1, 4)}                                     # vệ tinh hỏng
     for (r, c), p in pos.items():
         for q in ((r, c + 1), (r + 1, c)):
             if q in pos and not off & {(r, c), q}:
@@ -156,7 +149,7 @@ def draw(out_path: Path, labels: dict[str, str] = LABELS_EN) -> None:
         ax.text(sx + sw / 2, sy + sh - 0.17, L["sim_t"], ha="center", va="center", fontsize=11.5,
                 fontweight="bold", color=INK, zorder=4)
         ax.plot([sx, sx + sw], [sy + sh - 0.33] * 2, color=INK, lw=0.5, zorder=4)
-        _constellation(ax, sx + 0.12, sy + 0.32, sw - 0.24, 1.27, L)
+        _constellation(ax, sx + 0.12, sy + 0.32, sw - 0.24)
         ax.text(sx + sw / 2, sy + 0.16, L["sim_s"], ha="center", va="center", fontsize=9.6, color=INK, zorder=4)
 
         _box(ax, 5.3, 1.15, 1.75, 1.1, L["cand_t"], L["cand_s"])
