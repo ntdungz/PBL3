@@ -24,41 +24,31 @@ from topology import load_topology
 WEIGHT_CANDIDATES: dict[str, Weights | None] = {
     "default": None,
     "delay90": {
-        "delay_sensitive": {"delay": 0.9, "congestion": 0.05, "energy": 0.05},
-        "bandwidth_sensitive": {"delay": 0.9, "congestion": 0.05, "energy": 0.05},
-        "best_effort": {"delay": 0.9, "congestion": 0.05, "energy": 0.05},
+        "delay_sensitive": {"delay": 0.9, "congestion": 0.1},
+        "bandwidth_sensitive": {"delay": 0.9, "congestion": 0.1},
+        "best_effort": {"delay": 0.9, "congestion": 0.1},
     },
     "cong90": {
-        "delay_sensitive": {"delay": 0.05, "congestion": 0.9, "energy": 0.05},
-        "bandwidth_sensitive": {"delay": 0.05, "congestion": 0.9, "energy": 0.05},
-        "best_effort": {"delay": 0.05, "congestion": 0.9, "energy": 0.05},
+        "delay_sensitive": {"delay": 0.1, "congestion": 0.9},
+        "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.9},
+        "best_effort": {"delay": 0.1, "congestion": 0.9},
     },
-    "energy90": {
-        "delay_sensitive": {"delay": 0.05, "congestion": 0.05, "energy": 0.9},
-        "bandwidth_sensitive": {"delay": 0.05, "congestion": 0.05, "energy": 0.9},
-        "best_effort": {"delay": 0.05, "congestion": 0.05, "energy": 0.9},
-    },
-    "cong_energy": {
-        "delay_sensitive": {"delay": 0.1, "congestion": 0.45, "energy": 0.45},
-        "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.45, "energy": 0.45},
-        "best_effort": {"delay": 0.1, "congestion": 0.45, "energy": 0.45},
+    "balanced": {
+        "delay_sensitive": {"delay": 0.5, "congestion": 0.5},
+        "bandwidth_sensitive": {"delay": 0.5, "congestion": 0.5},
+        "best_effort": {"delay": 0.5, "congestion": 0.5},
     },
     "svc_strict": {
-        "delay_sensitive": {"delay": 0.9, "congestion": 0.05, "energy": 0.05},
-        "bandwidth_sensitive": {"delay": 0.05, "congestion": 0.9, "energy": 0.05},
-        "best_effort": {"delay": 0.05, "congestion": 0.05, "energy": 0.9},
-    },
-    "svc_energy_protect": {
-        "delay_sensitive": {"delay": 0.4, "congestion": 0.2, "energy": 0.4},
-        "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.3, "energy": 0.6},
-        "best_effort": {"delay": 0.1, "congestion": 0.1, "energy": 0.8},
+        "delay_sensitive": {"delay": 0.9, "congestion": 0.1},
+        "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.9},
+        "best_effort": {"delay": 0.5, "congestion": 0.5},
     },
 }
 
 
 SCENARIO_OVERRIDES: dict[str, dict] = {
-    "eclipse_east": {},
-    "eclipse_west": {
+    "hotspot_asia": {},
+    "hotspot_atlantic": {
         "traffic": {
             "hotspots": [
                 {"city": "New-York-Newark", "weight": 4, "t_start": 60, "t_end": 480},
@@ -66,23 +56,19 @@ SCENARIO_OVERRIDES: dict[str, dict] = {
             ]
         }
     },
-    "eclipse_failure": {
+    "node_failure": {
         "failures": [
             {"t": 120, "type": "node", "id": 5},
             {"t": 200, "type": "node", "ids": [8, 13, 18, 26, 31, 34, 39, 47, 60]},
         ]
     },
-    "eclipse_low_bat": {
-        "energy": {"initial_soc": 0.45},
-    },
 }
 
 
-def describe_state(state: dict, best_name: str, score: float, scenario: str = "eclipse_east") -> str:
+def describe_state(state: dict, best_name: str, score: float, scenario: str = "hotspot_asia") -> str:
     return (
         f"[{scenario}] load_ratio={state.get('load_ratio', 0):.2f}, "
         f"congested_links={state.get('n_congested_links', 0)}, "
-        f"low_battery_sats={state.get('n_low_battery_sats', 0)}, "
         f"failed_nodes={state.get('n_failed_nodes', 0)}, "
         f"best_policy={best_name} (score={score:.3f})"
     )
@@ -116,9 +102,11 @@ def build_kb_entries(
     scenarios: dict[str, dict] | None = None,
     candidates: dict[str, Weights | None] = WEIGHT_CANDIDATES,
     workers: int = 1,
+    drop_ties: bool = False,
 ) -> list[dict]:
+    """`drop_ties`: bỏ chu kỳ mà mọi bộ trọng số cho cùng điểm (vd. mạng rỗng lúc đầu), vì không có gì để học."""
     topo = load_topology(base_cfg)
-    sc_map = scenarios if scenarios is not None else {"eclipse_east": {}}
+    sc_map = scenarios if scenarios is not None else {"hotspot_asia": {}}
     sc_cfgs = {sc: deep_merge(base_cfg, ov) for sc, ov in sc_map.items()}
     tasks = [
         (sc, sc_cfgs[sc], float(load), int(seed), name, w, topo)
@@ -145,6 +133,9 @@ def build_kb_entries(
                 runs = grouped[(sc, float(load), int(seed))]
                 n_epochs = min(len(h) for h, _ in runs.values())
                 for ep in range(n_epochs):
+                    scores = [_epoch_score(h[ep]) for h, _ in runs.values()]
+                    if drop_ties and max(scores) - min(scores) < 1e-9:
+                        continue
                     best_name = min(runs, key=lambda n: _epoch_score(runs[n][0][ep]))
                     hist, summ = runs[best_name]
                     rec = hist[ep]

@@ -9,9 +9,9 @@ from core.types import SERVICE_TYPES, WEIGHT_KEYS
 from llm.guardrails import extract_json, n_priority_classes, parse_decision
 from sim.config import load_config
 
-GOOD_W = {"delay_sensitive": {"delay": 0.7, "congestion": 0.2, "energy": 0.1},
-          "bandwidth_sensitive": {"delay": 0.2, "congestion": 0.6, "energy": 0.2},
-          "best_effort": {"delay": 0.2, "congestion": 0.3, "energy": 0.5}}
+GOOD_W = {"delay_sensitive": {"delay": 0.78, "congestion": 0.22},
+          "bandwidth_sensitive": {"delay": 0.25, "congestion": 0.75},
+          "best_effort": {"delay": 0.4, "congestion": 0.6}}
 GOOD_QP = {"delay_sensitive": 0, "bandwidth_sensitive": 1, "best_effort": 2}
 
 
@@ -34,7 +34,7 @@ def _valid(w, cfg) -> None:
 def test_good_with_priority(cfg) -> None:
     w, qp, errs = parse_decision(_txt(rationale="r", weights=GOOD_W, queue_priority=GOOD_QP), cfg)
     assert errs == [] and qp == GOOD_QP
-    assert w["delay_sensitive"]["delay"] == pytest.approx(0.7)
+    assert w["delay_sensitive"]["delay"] == pytest.approx(0.78)
     _valid(w, cfg)
 
 
@@ -50,11 +50,11 @@ def test_bare_weights_object(cfg) -> None:
 
 
 def test_unnormalized_values_are_projected(cfg) -> None:
-    raw = {s: {"delay": 7, "congestion": 2, "energy": 0} for s in SERVICE_TYPES}
+    raw = {s: {"delay": 7, "congestion": 0} for s in SERVICE_TYPES}
     w, _, errs = parse_decision(_txt(weights=raw), cfg)
     assert errs == []
     _valid(w, cfg)
-    assert w["best_effort"]["energy"] == pytest.approx(cfg["weights"]["w_min"])
+    assert w["best_effort"]["congestion"] == pytest.approx(cfg["weights"]["w_min"])
 
 
 @pytest.mark.parametrize("text", [
@@ -76,12 +76,12 @@ def _mut(fn) -> dict:
 
 @pytest.mark.parametrize("weights", [
     _mut(lambda w: w["delay_sensitive"].update(latency=w["delay_sensitive"].pop("delay"))),  # sai tên khóa
-    _mut(lambda w: w["best_effort"].update(energy=-0.5)),                                     # số âm
+    _mut(lambda w: w["best_effort"].update(congestion=-0.5)),                                     # số âm
     _mut(lambda w: w.pop("bandwidth_sensitive")),                                             # thiếu dịch vụ
-    _mut(lambda w: w["best_effort"].update(energy="0.5")),                                    # chuỗi
-    _mut(lambda w: w["best_effort"].update(energy=True)),                                     # bool
-    _mut(lambda w: w.update(video={"delay": 1, "congestion": 0, "energy": 0})),               # dịch vụ lạ
-    _mut(lambda w: w["best_effort"].update(delay=0, congestion=0, energy=0)),                 # tổng 0
+    _mut(lambda w: w["best_effort"].update(congestion="0.5")),                                    # chuỗi
+    _mut(lambda w: w["best_effort"].update(congestion=True)),                                     # bool
+    _mut(lambda w: w.update(video={"delay": 1, "congestion": 0})),               # dịch vụ lạ
+    _mut(lambda w: w["best_effort"].update(delay=0, congestion=0)),                 # tổng 0
 ])
 def test_bad_weights(cfg, weights) -> None:
     w, qp, errs = parse_decision(_txt(weights=weights, queue_priority=GOOD_QP), cfg)
@@ -89,9 +89,9 @@ def test_bad_weights(cfg, weights) -> None:
 
 
 def test_nan_and_infinity(cfg) -> None:
-    text = json.dumps({"weights": GOOD_W}).replace("0.5", "NaN", 1)
+    text = json.dumps({"weights": GOOD_W}).replace("0.4", "NaN", 1)
     assert parse_decision(text, cfg)[0] is None
-    text = json.dumps({"weights": GOOD_W}).replace("0.5", "Infinity", 1)
+    text = json.dumps({"weights": GOOD_W}).replace("0.4", "Infinity", 1)
     assert parse_decision(text, cfg)[0] is None
 
 

@@ -1,11 +1,10 @@
-"""Hàng đợi mức luồng, năng lượng, kịch bản sự cố."""
+"""Hàng đợi mức luồng, kịch bản sự cố."""
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
 from core.types import gs_node, sat_node
-from sim.energy import EnergyModel
 from sim.failures import FailureSchedule, parse_failures
 from sim.queue_model import step_queues
 
@@ -92,43 +91,6 @@ def test_empty_step_drains() -> None:
     res = step_queues(q, 2000.0, np.full(3, R), np.zeros(3), L, DT, [], np.zeros(0))
     assert len(res.delivered_pkts) == 0
     np.testing.assert_allclose(q, [500.0, 0.0, 0.0])
-
-
-# ---------------------------------------------------------------- năng lượng
-
-def _ecfg(**kw) -> dict:
-    e = {"battery_capacity_j": 100.0, "initial_soc": 1.0, "safe_soc": 0.2,
-         "tx_energy_j_per_mb": 2.0, "charge_j_per_slot": 5.0}
-    e.update(kw)
-    return {"energy": e}
-
-
-def test_energy_deduct_charge_clamp() -> None:
-    bat = np.array([100.0, 50.0, 10.0])
-    em = EnergyModel(_ecfg(), bat)
-    used = em.step(np.array([10.0, 0.0, 30.0]))
-    np.testing.assert_allclose(used, [20.0, 0.0, 60.0])
-    np.testing.assert_allclose(bat, [85.0, 55.0, 0.0])   # kẹp dưới 0
-    em.step(np.zeros(3))
-    em.step(np.zeros(3))
-    np.testing.assert_allclose(bat, [95.0, 65.0, 10.0])
-    for _ in range(10):
-        em.step(np.zeros(3))
-    assert bat.max() == pytest.approx(100.0)             # kẹp trên cap
-    assert em.total_consumed_j == pytest.approx(80.0)
-
-
-def test_energy_low_battery_count() -> None:
-    bat = np.array([100.0, 19.0, 5.0, 20.0])
-    em = EnergyModel(_ecfg(), bat)
-    assert em.n_low_battery() == 2
-    assert em.n_low_battery(np.array([True, True, False, True])) == 1
-
-
-def test_dead_sat_not_charged() -> None:
-    bat = np.array([50.0, 50.0])
-    EnergyModel(_ecfg(), bat).step(np.zeros(2), alive=np.array([True, False]))
-    np.testing.assert_allclose(bat, [55.0, 50.0])
 
 
 # ---------------------------------------------------------------- sự cố

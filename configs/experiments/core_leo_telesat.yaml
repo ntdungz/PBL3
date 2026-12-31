@@ -1,4 +1,4 @@
-# CORE-LEO trên chòm Telesat 1015 (351 vệ tinh, 40 Mbps): vùng phủ kín (ít noroute) + eclipse + ngắt pin.
+# CORE-LEO trên chòm Telesat 1015 (351 vệ tinh, 40 Mbps): vùng phủ kín (ít noroute).
 constellation:
   source: walker_fallback
   num_planes: 27
@@ -10,17 +10,6 @@ constellation:
   min_elevation_deg: 10
 
 links: {isl_rate_mbps: 40, gsl_rate_mbps: 40}
-
-energy:
-  battery_capacity_j: 2500
-  initial_soc: 0.85
-  safe_soc: 0.25
-  tx_energy_j_per_mb: 0.12
-  charge_j_per_slot: 5.0
-  eclipse_enabled: true
-  sun_dir: [1.0, 0.0, 0.0]
-  shutdown_soc: 0.15
-  recover_soc: 0.25
 
 traffic:
   hotspots:

@@ -25,11 +25,11 @@ def cfg() -> dict:
 
 # ---------------------------------------------------------------- normalize / check
 @pytest.mark.parametrize("raw", [
-    {"delay": 1.0, "congestion": 0.0, "energy": 0.0},
-    {"delay": 5.0, "congestion": 3.0, "energy": 2.0},
-    {"delay": 0.9, "congestion": 0.9, "energy": 0.05},
-    {"delay": -1.0, "congestion": float("nan"), "energy": 0.0},
-    {"delay": 100.0, "congestion": 0.5, "energy": 0.5},
+    {"delay": 1.0, "congestion": 0.0},
+    {"delay": 5.0, "congestion": 3.0},
+    {"delay": 0.9, "congestion": 0.9},
+    {"delay": -1.0, "congestion": float("nan")},
+    {"delay": 100.0, "congestion": 0.5},
 ])
 def test_normalize_bounds_and_sum(cfg, raw) -> None:
     lo, hi = cfg["weights"]["w_min"], cfg["weights"]["w_max"]
@@ -45,23 +45,23 @@ def test_normalize_keeps_valid_weights(cfg) -> None:
 
 
 def test_normalize_preserves_order(cfg) -> None:
-    out = normalize_one({"delay": 6, "congestion": 3, "energy": 1}, 0.05, 0.9)
-    assert out["delay"] > out["congestion"] > out["energy"]
-    assert out == pytest.approx({"delay": 0.6, "congestion": 0.3, "energy": 0.1})
+    out = normalize_one({"delay": 6, "congestion": 4}, 0.1, 0.9)
+    assert out["delay"] > out["congestion"]
+    assert out == pytest.approx({"delay": 0.6, "congestion": 0.4})
 
 
 def test_normalize_tight_upper_bound() -> None:
-    out = normalize_one({"delay": 1, "congestion": 0, "energy": 0}, 0.05, 0.5)
+    out = normalize_one({"delay": 1, "congestion": 0}, 0.1, 0.5)
     assert out["delay"] == pytest.approx(0.5) and sum(out.values()) == pytest.approx(1.0)
 
 
 def test_normalize_infeasible_bounds() -> None:
     with pytest.raises(ValueError):
-        normalize_one({"delay": 1}, 0.4, 0.9)
+        normalize_one({"delay": 1}, 0.6, 0.9)
 
 
 def test_normalize_fills_missing_service(cfg) -> None:
-    out = normalize_weights({"delay_sensitive": {"delay": 1, "congestion": 1, "energy": 1}}, cfg)
+    out = normalize_weights({"delay_sensitive": {"delay": 1, "congestion": 1}}, cfg)
     assert set(out) == set(SERVICE_TYPES)
     assert out["best_effort"] == pytest.approx(cfg["weights"]["default"]["best_effort"])
 
@@ -76,17 +76,17 @@ def test_check_weights(cfg) -> None:
     w["delay_sensitive"]["delay"] = "cao"
     assert any("delay_sensitive.delay" in e for e in check_weights(w))
     w = default_weights(cfg)
-    w["bandwidth_sensitive"]["energy"] = math.inf
+    w["bandwidth_sensitive"]["congestion"] = math.inf
     assert check_weights(w)
     w = default_weights(cfg)
-    w["best_effort"] = {"delay": 0, "congestion": 0, "energy": 0}
+    w["best_effort"] = {"delay": 0, "congestion": 0}
     assert check_weights(w)
 
 
 def test_fill_missing(cfg) -> None:
     w = fill_missing({"best_effort": {"delay": 0.5}}, cfg)
     assert w["best_effort"]["delay"] == 0.5
-    assert w["best_effort"]["energy"] == cfg["weights"]["default"]["best_effort"]["energy"]
+    assert w["best_effort"]["congestion"] == cfg["weights"]["default"]["best_effort"]["congestion"]
     assert fill_missing(None, cfg) == default_weights(cfg)
 
 

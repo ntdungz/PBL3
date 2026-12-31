@@ -13,11 +13,11 @@ from weights.llm_policy import LLMWeights, Retriever
 
 def test_kb_retriever_finds_closest_state(tmp_path: Path) -> None:
     entries = [
-        {"id": "kb-low", "description": "light load", "state": {"load_ratio": 0.4, "n_low_battery_sats": 0, "n_congested_links": 0},
+        {"id": "kb-low", "description": "light load", "state": {"load_ratio": 0.4, "n_failed_nodes": 0, "n_congested_links": 0},
          "best_weights": SAMPLE_RETRIEVED[0]["best_weights"]},
-        {"id": "kb-bat", "description": "eclipse low battery", "state": {"load_ratio": 1.1, "n_low_battery_sats": 18, "n_congested_links": 10},
+        {"id": "kb-fail", "description": "many failed nodes", "state": {"load_ratio": 1.1, "n_failed_nodes": 18, "n_congested_links": 10},
          "best_weights": SAMPLE_RETRIEVED[0]["best_weights"]},
-        {"id": "kb-cong", "description": "heavy congestion", "state": {"load_ratio": 1.5, "n_low_battery_sats": 0, "n_congested_links": 30},
+        {"id": "kb-cong", "description": "heavy congestion", "state": {"load_ratio": 1.5, "n_failed_nodes": 0, "n_congested_links": 30},
          "best_weights": SAMPLE_RETRIEVED[0]["best_weights"]},
     ]
     p = tmp_path / "kb.jsonl"
@@ -29,9 +29,9 @@ def test_kb_retriever_finds_closest_state(tmp_path: Path) -> None:
     ret = KBRetriever.from_dir(tmp_path)
     assert isinstance(ret, Retriever)
 
-    got = ret.retrieve({"load_ratio": 1.05, "n_low_battery_sats": 16, "n_congested_links": 11}, k=2)
+    got = ret.retrieve({"load_ratio": 1.05, "n_failed_nodes": 16, "n_congested_links": 11}, k=2)
     assert len(got) == 2
-    assert got[0]["id"] == "kb-bat"
+    assert got[0]["id"] == "kb-fail"
 
 
 def test_kb_retriever_empty_dir(tmp_path: Path) -> None:

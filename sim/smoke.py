@@ -47,7 +47,7 @@ def _fmt(d: dict) -> str:
     return (f"delay {d['delay_ms']:7.1f} ms | jitter {d['jitter_ms']:5.1f} | loss {d['loss_rate']*100:5.2f}% "
             f"(queue {d['loss_rate_queue']*100:5.2f}%, noroute {d['loss_rate_noroute']*100:4.2f}%) | "
             f"thr {d['throughput_mbps']:7.1f}/{d['offered_mbps']:7.1f} Mbps | hops {d['avg_hops']:4.2f} | "
-            f"{d['energy_eff_mb_per_j']:.3f} Mb/J | QoS viol {d['qos_violation_rate']*100:5.1f}% | n={d['n_flows']}")
+            f"QoS viol {d['qos_violation_rate']*100:5.1f}% | n={d['n_flows']}")
 
 
 def main() -> None:
@@ -83,9 +83,7 @@ def main() -> None:
         print(f"  all                 {_fmt(s['all'])}")
         for svc, d in s["per_service"].items():
             print(f"  {svc:<19} {_fmt(d)}")
-        e = s["energy"]
-        print(f"  energy: {e['total_consumed_j']:.0f} J, SoC cuối TB {e['mean_soc_end']:.2f} "
-              f"min {e['min_soc_end']:.2f}, {e['n_low_battery_end']} vệ tinh < safe_soc; "
+        print(f"  "
               f"max n_hot_sats {max(res.slot_log['n_hot_sats'])}, "
               f"max load_ratio {max(res.slot_log['load_ratio']):.2f}, "
               f"chu kỳ ghi: {len(res.history)}")

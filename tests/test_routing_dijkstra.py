@@ -24,7 +24,7 @@ def net():
 def test_fake_net_satisfies_protocol(net) -> None:
     assert isinstance(net, NetworkView)
     for _, d in net.graph.nodes(data=True):
-        assert {"kind", "battery_j", "battery_cap_j"} <= d.keys()
+        assert "kind" in d
     for _, _, d in net.graph.edges(data=True):
         assert {"kind", "distance_m", "prop_delay_s", "rate_bps", "queue_pkts",
                 "queue_cap_pkts", "background_load_bps"} <= d.keys()

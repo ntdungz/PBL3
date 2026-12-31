@@ -11,7 +11,7 @@ from topology import load_topology
 from topology.common import elevation_and_range, gs_up_vectors
 
 SHORT = {"sim": {"duration_s": 120}}
-NODE_ATTRS = ("kind", "battery_j", "battery_cap_j")
+NODE_ATTRS = ("kind", "index")
 EDGE_ATTRS = ("kind", "distance_m", "prop_delay_s", "rate_bps", "queue_pkts", "queue_cap_pkts",
               "background_load_bps")
 
@@ -43,8 +43,6 @@ def test_node_and_edge_attributes(net) -> None:
         assert is_sat(n) or is_gs(n)
         for a in NODE_ATTRS:
             assert a in d
-        if d["kind"] == "gs":
-            assert d["battery_j"] == float("inf")
     for u, v, d in g.edges(data=True):
         for a in EDGE_ATTRS:
             assert a in d, a
@@ -152,13 +150,11 @@ def test_path_to_eids(net) -> None:
     assert net.path_to_eids([gs_node("Tokyo"), gs_node("Delhi")]) is None
 
 
-def test_sync_attrs_writes_queue_and_battery(net) -> None:
+def test_sync_attrs_writes_queue(net) -> None:
     eid = int(net.active_eids()[0])
     net.queue_pkts[eid] = 7.0
-    net.battery_j[0] = 123.0
     net.sync_attrs()
     assert net.graph[net.edge_src[eid]][net.edge_dst[eid]]["queue_pkts"] == 7.0
-    assert net.graph.nodes[sat_node(0)]["battery_j"] == 123.0
 
 
 def test_rates_from_config(net, cfg) -> None:

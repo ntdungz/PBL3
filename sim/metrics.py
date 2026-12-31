@@ -4,8 +4,7 @@
 - Jitter: với mỗi luồng, độ lệch chuẩn (trọng số theo gói) của độ trễ theo khe; rồi trung bình
   qua các luồng có giao được gói.
 - Mất gói: (rơi do tràn hàng đợi + không có đường) / tổng gói phát ra.
-- Thông lượng: Mb giao thành công / thời gian. Hiệu quả năng lượng: Mb giao / J tiêu thụ
-  (năng lượng phát của vệ tinh quy cho luồng theo lượng gói luồng đó được nhận ở mỗi chặng).
+- Thông lượng: Mb giao thành công / thời gian.
 - Vi phạm QoS: luồng vi phạm nếu (có max_delay_ms và [không giao được gói hoặc độ trễ TB > ngưỡng])
   hoặc (có max_loss và tỉ lệ mất > ngưỡng). Dịch vụ không có ràng buộc thì không vi phạm.
 - Theo lớp ưu tiên (khi queue.priority.n_classes > 1): mỗi luồng thuộc lớp mà nó ở nhiều khe nhất;
@@ -18,7 +17,7 @@ import numpy as np
 from core.types import SERVICE_TYPES, Flow, ServiceMetrics
 
 _FIELDS = ("offered", "delivered", "lost_queue", "lost_noroute", "w_delay", "w_delay_sq",
-           "w_hops", "w_phd", "energy_j", "slots")
+           "w_hops", "w_phd", "slots")
 
 
 class _Acc:
@@ -62,7 +61,7 @@ class MetricsCollector:
 
     def record_slot(self, flow_ids: np.ndarray, offered: np.ndarray, delivered: np.ndarray,
                     lost_queue: np.ndarray, lost_noroute: np.ndarray, delay_s: np.ndarray,
-                    hops: np.ndarray, energy_j: np.ndarray, classes: np.ndarray | None = None) -> None:
+                    hops: np.ndarray, classes: np.ndarray | None = None) -> None:
         """Mọi mảng cùng độ dài với flow_ids (các luồng hoạt động trong khe).
         `classes`: lớp ưu tiên của từng luồng trong khe (None khi FIFO)."""
         if self.class_slots is not None and classes is not None and len(flow_ids):
@@ -78,7 +77,6 @@ class MetricsCollector:
             np.add.at(acc.w_delay_sq, flow_ids, delivered * d * d)
             np.add.at(acc.w_hops, flow_ids, delivered * hops)
             np.add.at(acc.w_phd, flow_ids, delivered * d / h)
-            np.add.at(acc.energy_j, flow_ids, energy_j)
             np.add.at(acc.slots, flow_ids, 1.0)
 
     # ------------------------------------------------------------------ tổng hợp
@@ -97,7 +95,6 @@ class MetricsCollector:
         off = acc.offered[idx].sum()
         dl = acc.delivered[idx].sum()
         lost = acc.lost_queue[idx].sum() + acc.lost_noroute[idx].sum()
-        energy = acc.energy_j[idx].sum()
         per_dl = acc.delivered[idx]
         has = per_dl > 0
         mean_f = np.divide(acc.w_delay[idx], per_dl, out=np.zeros(len(idx)), where=has)
@@ -113,8 +110,6 @@ class MetricsCollector:
             "loss_rate_noroute": float(acc.lost_noroute[idx].sum() / off) if off > 0 else 0.0,
             "throughput_mbps": float(dl * self.pkt_mb / duration_s) if duration_s > 0 else 0.0,
             "offered_mbps": float(off * self.pkt_mb / duration_s) if duration_s > 0 else 0.0,
-            "energy_j": float(energy),
-            "energy_eff_mb_per_j": float(dl * self.pkt_mb / energy) if energy > 0 else 0.0,
             "avg_hops": float(acc.w_hops[idx].sum() / dl) if dl > 0 else 0.0,
             "qos_violation_rate": float(self._violations(acc, idx).mean()) if len(idx) else 0.0,
         }

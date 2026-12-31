@@ -77,7 +77,6 @@ def build_system_prompt(cfg: dict, *, control_priority: bool = False, use_rag: b
     pen, w = g["penalty"], cfg["weights"]
     n_sats = int(c["num_planes"]) * int(c["sats_per_plane"])
     thr = float(cfg["queue"]["congestion_threshold"])
-    safe = float(cfg["energy"]["safe_soc"])
     if g.get("congestion_mode", "max_util") == "excess":
         th = g.get("congestion_excess_threshold")
         th = thr if th is None else float(th)
@@ -92,24 +91,23 @@ def build_system_prompt(cfg: dict, *, control_priority: bool = False, use_rag: b
         f"""You are the strategy layer of a two-level QoS routing controller for a LEO satellite network: {n_sats} satellites ({c['num_planes']} planes x {c['sats_per_plane']}, {c['altitude_km']} km), links of {cfg['links']['isl_rate_mbps']} Mbps, link queues of {cfg['queue']['capacity_packets']} packets. Every {cfg['sim']['decision_epoch_s']} s you set, for each of three service classes, the weights a genetic algorithm (GA) uses to pick one path per flow among K={cfg['candidates']['k']} candidate paths. You never pick paths yourself.
 
 ## How the GA scores flow i of service s (lower is better)
-J_i = w[s].delay*D_i + w[s].congestion*C_i + w[s].energy*E_i + penalties_i
+J_i = w[s].delay*D_i + w[s].congestion*C_i + penalties_i
 - D_i: predicted end-to-end delay (propagation + transmission + M/M/1 queueing under the load of all flows) divided by the flow's best unloaded candidate delay; 1.0 = shortest idle path.
 - C_i: {c_txt}.
-- E_i: satellite hops weighted by battery (capacity/charge), divided by the fewest satellites among the flow's candidates; >= 1, low-battery satellites count more.
-- Penalties per flow: {pen['qos_violation']:g} x (1 + relative excess) if predicted delay exceeds the flow's max delay; {pen['queue_overflow']:g} per overflowing link on the path; {pen['low_battery']:g} per satellite whose battery would fall below {safe:g} of capacity.
-D, C, E are all of order 1, so weights compare directly. Penalties dominate, so weights mainly arbitrate among feasible paths; expect second-order effects and avoid extreme swings without evidence.
+- Penalties per flow: {pen['qos_violation']:g} x (1 + relative excess) if predicted delay exceeds the flow's max delay; {pen['queue_overflow']:g} per overflowing link on the path.
+D and C are both of order 1, so weights compare directly. Penalties dominate, so weights mainly arbitrate among feasible paths; expect second-order effects and avoid extreme swings without evidence.
 
 ## Constraints
-For each service: delay + congestion + energy = 1, each weight in [{w['w_min']:g}, {w['w_max']:g}]. Values are clipped and renormalised if needed.
+For each service: delay + congestion = 1, each weight in [{w['w_min']:g}, {w['w_max']:g}]. Values are clipped and renormalised if needed.
 
 ## Service classes
 - delay_sensitive: {ds['rate_mbps']} Mbps flows, max delay {ds.get('max_delay_ms')} ms. Goal: low delay, meet the deadline.
 - bandwidth_sensitive: {bw['rate_mbps']} Mbps flows, target loss <= {bw.get('max_loss')}. Goal: avoid congested or unbalanced queues.
-- best_effort: {be['rate_mbps']} Mbps flows, no constraint. Goal: few hops, low resource and energy use.
-Default weights [delay, congestion, energy] (used if your answer is invalid): {_j(dflt)}
+- best_effort: {be['rate_mbps']} Mbps flows, no constraint. Goal: leave capacity to the other classes, limit its own loss.
+Default weights [delay, congestion] (used if your answer is invalid): {_j(dflt)}
 
 ## Network state fields
-queue_mean / queue_p90: mean / 90th percentile of packets queued per satellite. n_hot_sats: satellites with more than {cfg['queue']['hot_queue_packets']} queued packets. n_congested_links: directed links with queue >= {thr:g} of capacity. n_low_battery_sats: satellites below {safe:g} state of charge. n_failed_nodes: failed satellites/stations. load_ratio: mean load/capacity of the busiest 10% of links (> 1 = hot links overloaded). service_mix: share of active flows per service. recent_loss_rate, recent_delay_ms: measured over the last epoch."""
+queue_mean / queue_p90: mean / 90th percentile of packets queued per satellite. n_hot_sats: satellites with more than {cfg['queue']['hot_queue_packets']} queued packets. n_congested_links: directed links with queue >= {thr:g} of capacity. n_failed_nodes: failed satellites/stations. load_ratio: mean load/capacity of the busiest 10% of links (> 1 = hot links overloaded). service_mix: share of active flows per service. recent_loss_rate, recent_delay_ms: measured over the last epoch."""
     ]
     if control_priority:
         n = n_priority_classes(cfg)
@@ -124,7 +122,7 @@ You also set a strict-priority queue class per service for the next epoch: {rng}
     if use_reflection:
         parts.append("## Recent epochs\nThe user message shows the weights used in recent epochs and the results per service. Adjust incrementally: change what failed a service's goal, keep what worked.")
     out = ('{"rationale": "<one or two sentences>", "weights": {"delay_sensitive": '
-           '{"delay": x, "congestion": x, "energy": x}, "bandwidth_sensitive": {...}, '
+           '{"delay": x, "congestion": x}, "bandwidth_sensitive": {...}, '
            '"best_effort": {...}}')
     out += ', "queue_priority": {"delay_sensitive": c, "bandwidth_sensitive": c, "best_effort": c}}' if control_priority else "}"
     parts.append(f"## Output\nDecide briefly, then reply with one JSON object only:\n{out}")
@@ -213,7 +211,7 @@ def _render(state: dict, req_sum: dict, n_req: int, samples: list[str], retrieve
     if retrieved:
         parts.append("## Retrieved experiences\n" + "\n".join(retrieved))
     if hist:
-        parts.append("## Recent epochs (weights [delay, congestion, energy] -> results)\n"
+        parts.append("## Recent epochs (weights [delay, congestion] -> results)\n"
                      + "\n".join(hist))
     task = "Return the weights" + (" and queue priority classes" if control_priority else "")
     parts.append(f"## Task\n{task} for the next epoch as one JSON object.")

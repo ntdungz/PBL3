@@ -37,7 +37,7 @@ SCENARIO_DIR = ROOT / "configs" / "experiments"
 RESULTS_DIR = ROOT / "results"
 SLOT_KEEP = ("t", "n_active", "offered_mbps", "delivered_mbps", "loss_rate", "delay_ms",
              "queue_mean", "n_hot_sats", "n_congested_links", "n_failed_nodes", "load_ratio",
-             "min_soc", "route_time_s", "n_path_changed")
+             "route_time_s", "n_path_changed")
 CALL_KEYS = ("n_flows", "n_routed", "generations", "timed_out", "objective", "penalty", "best_fitness",
              "runtime_s", "candidates_time_s", "ga_time_s", "greedy_fitness", "ls_passes", "ls_moves")
 INFO_KEEP = ("latency_ms", "fallback", "reasoning", "retrieved_ids", "congested", "switched")

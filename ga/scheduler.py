@@ -4,7 +4,7 @@ Nhiễm sắc thể: mảng số nguyên dài N (số luồng), gen i = chỉ s�
 Cả quần thể (P×N) được đánh giá một lượt bằng numpy.
 
 Fitness (cực tiểu) của một cá thể:
-    J = Σ_i  w[s_i]·(D_i, C_i, E_i)  +  Σ_i Pen_i
+    J = Σ_i  w[s_i]·(D_i, C_i)  +  Σ_i Pen_i
 
 Tải trên cạnh e:  λ_e = background_load_bps_e + Σ_{i: e ∈ path_i} rate_i
 (tương tác giữa các luồng). Từ λ_e suy ra ρ_e, Q_est_e, trễ chặng, mức nghẽn và cờ tràn
@@ -18,9 +18,6 @@ Chuẩn hóa từng thành phần (cùng thang ~1):
     C_i = Σ_{e∈path} max(0, cong_e − θ)/(1 − θ),  cong_e = max(ρ_e, Q_est_e/Q_cap_e),
           θ = ga.congestion_excess_threshold (null → queue.congestion_threshold)
           → 0 khi mọi chặng dưới θ, mỗi chặng đầy đóng góp ~1 (tổng phần vượt tải).
-    E_i = Σ_{v∈sats(path)} (B_cap_v / B_v) / H_ref_i,  H_ref_i = min_k số vệ tinh trên
-          ứng viên của luồng i  →  số chặng có trọng số theo mức pin; ≥ 1, vệ tinh pin
-          thấp tính nặng hơn (tỉ số B_cap/B bị kẹp ở `ga.energy_soc_floor`).
 
 Ưu tiên (phép thử oracle, mặc định tắt): mỗi luồng nhân (mục tiêu + phạt) với
     ga.priority.service[s_i] × (critical_multiplier nếu luồng khẩn cấp, xem is_critical).
@@ -28,12 +25,8 @@ Chuẩn hóa từng thành phần (cùng thang ~1):
 Phạt (khóa ga.penalty, cộng theo luồng):
     qos_violation × (1 + (d_i - max_i)/max_i)           nếu trễ ước lượng d_i > max_delay
     queue_overflow × Σ_{e∈path, tràn} (1 + max(0, ρ_e - 1))
-    low_battery × Σ_{v∈path, vi phạm} (1 + thiếu_v / B_cap_v)
     reroute_penalty × [đường ≠ đường hiện tại]      (ga.reroute_penalty, mặc định 0 = tắt;
                                                      chỉ cho luồng có đường hiện tại nằm trong ứng viên)
-với pin sau chu kỳ: B_v − tiêu_thụ_v + sạc ; vi phạm nếu < safe_soc·B_cap.
-tiêu_thụ_v = tx_energy_j_per_mb × (Σ tải đi ra khỏi v, bps) × horizon / 1e6
-sạc       = charge_j_per_slot × horizon / dt_s
 """
 from __future__ import annotations
 
@@ -43,7 +36,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from core.critical import is_critical  # noqa: F401  (giữ ga.scheduler.is_critical như cũ)
-from core.types import WEIGHT_KEYS, Flow, NetworkView, Weights, is_sat
+from core.types import WEIGHT_KEYS, Flow, NetworkView, Weights
 from routing.base import hop_delay_free_s, packet_bits, path_edges
 from routing.load_model import link_metrics, max_delay_ms_of
 
@@ -62,7 +55,6 @@ class GAParams:
     time_limit_s: float | None
     pen_qos: float
     pen_overflow: float
-    pen_battery: float
     mutation_mode: str = "rate"       # "rate" = mutation_rate; "inv_n" = 1/N (GA lai, ga.hybrid.mutation = "1/N")
 
     @classmethod
@@ -86,7 +78,6 @@ class GAParams:
             time_limit_s=None if tl is None else float(tl),
             pen_qos=float(g["penalty"]["qos_violation"]),
             pen_overflow=float(g["penalty"]["queue_overflow"]),
-            pen_battery=float(g["penalty"]["low_battery"]),
             mutation_mode="inv_n" if mut == "1/N" else "rate",
         )
 
@@ -100,12 +91,6 @@ def priority_weights(flows: list[Flow], cfg: dict) -> np.ndarray:
     mult = float(pr.get("critical_multiplier", 1.0) or 1.0)
     return np.array([float(svc.get(f.request.service, 1.0)) * (mult if is_critical(f.id, frac) else 1.0)
                      for f in flows], dtype=float)
-
-
-def horizon_s(cfg: dict) -> float:
-    """Khoảng thời gian dùng để tính năng lượng: ga.horizon_s, mặc định sim.decision_epoch_s."""
-    h = cfg["ga"].get("horizon_s")
-    return float(cfg["sim"]["decision_epoch_s"] if h is None else h)
 
 
 # =============================================================== bài toán + fitness
@@ -135,20 +120,14 @@ class FitnessEvaluator:
         self.n_flows, self.k_max = N, K
         self.n_cand = np.array([len(c) for c in candidates], dtype=np.int64)
 
-        # --- chỉ mục cạnh và vệ tinh xuất hiện trong ứng viên
+        # --- chỉ mục cạnh xuất hiện trong ứng viên
         edge_id: dict[tuple[str, str], int] = {}
-        sat_id: dict[str, int] = {}
         for cands in candidates:
             for p in cands:
                 for e in path_edges(p):
                     edge_id.setdefault(e, len(edge_id))
-                for n in p:
-                    if is_sat(n):
-                        sat_id.setdefault(n, len(sat_id))
         self.edges = list(edge_id)
-        self.sats = list(sat_id)
-        nE, nS = len(self.edges), len(self.sats)
-        self.nE, self.nS = nE, nS
+        nE = self.nE = len(self.edges)
 
         ea = [g.edges[e] for e in self.edges]
         self.rate = np.array([a["rate_bps"] for a in ea], dtype=float)
@@ -156,30 +135,20 @@ class FitnessEvaluator:
         self.q0 = np.array([a["queue_pkts"] for a in ea], dtype=float)
         self.qcap = np.array([a["queue_cap_pkts"] for a in ea], dtype=float)
         self.bg = np.array([a["background_load_bps"] for a in ea], dtype=float)
-        # cạnh -> vệ tinh phát (u); -1 nếu u là trạm mặt đất
-        self.edge_tx_sat = np.array([sat_id.get(u, -1) for u, _ in self.edges], dtype=np.int64)
 
         # --- ma trận đường: (N, K, Lmax) chỉ số cạnh, đệm bằng cạnh giả nE
         Lmax = max(len(p) - 1 for c in candidates for p in c)
-        Smax = max(sum(is_sat(n) for n in p) for c in candidates for p in c)
         self.PE = np.full((N, K, Lmax), nE, dtype=np.int64)
-        self.PS = np.full((N, K, Smax), nS, dtype=np.int64)
         free_delay = np.full((N, K), np.inf)
-        n_sats = np.full((N, K), np.inf)
         for i, cands in enumerate(candidates):
             for k, p in enumerate(cands):
                 es = path_edges(p)
                 self.PE[i, k, : len(es)] = [edge_id[e] for e in es]
-                ss = [sat_id[n] for n in p if is_sat(n)]
-                self.PS[i, k, : len(ss)] = ss
                 free_delay[i, k] = sum(hop_delay_free_s(g.edges[e], self.L) for e in es)
-                n_sats[i, k] = max(len(ss), 1)
             # ứng viên thiếu (k ≥ n_cand) lặp lại ứng viên 0 để chỉ số luôn hợp lệ
             for k in range(len(cands), K):
                 self.PE[i, k] = self.PE[i, 0]
-                self.PS[i, k] = self.PS[i, 0]
         self.d_ref = free_delay.min(axis=1)
-        h_ref = n_sats.min(axis=1)
 
         # --- luồng
         self.rate_flow = np.array([f.request.rate_mbps * 1e6 for f in flows], dtype=float)
@@ -197,33 +166,14 @@ class FitnessEvaluator:
             if (ci >= 0).any():
                 self.current_idx = ci
 
-        # --- năng lượng
-        en = cfg["energy"]
-        hz = horizon_s(cfg)
-        self.j_per_bps = float(en["tx_energy_j_per_mb"]) * hz / 1e6
-        floor = float(cfg["ga"].get("energy_soc_floor", 0.01))
-        cap_b = np.array([g.nodes[s]["battery_cap_j"] for s in self.sats], dtype=float)
-        bat = np.array([g.nodes[s]["battery_j"] for s in self.sats], dtype=float)
-        inv_soc = cap_b / np.maximum(bat, floor * cap_b)
-        inv_soc_pad = np.append(inv_soc, 0.0)
-        self.E = inv_soc_pad[self.PS].sum(axis=2) / h_ref[:, None]          # (N, K)
-        # tiêu thụ nền: tải nền trên MỌI cạnh đi ra của vệ tinh (kể cả cạnh không thuộc ứng viên)
-        base_tx_bps = np.array([sum(d["background_load_bps"] for _, _, d in g.out_edges(s, data=True))
-                                for s in self.sats], dtype=float)
-        charge = float(en["charge_j_per_slot"]) * hz / float(cfg["sim"]["dt_s"])
-        self.bat_avail = np.minimum(bat + charge, cap_b) - base_tx_bps * self.j_per_bps
-        self.bat_safe = float(en["safe_soc"]) * cap_b
-        self.bat_cap = cap_b
-
     # ------------------------------------------------------------ đánh giá
     def evaluate(self, pop: np.ndarray, *, details: bool = False) -> np.ndarray | tuple[np.ndarray, dict]:
         """pop: (P, N) số nguyên. Trả về fitness (P,) (và chi tiết nếu `details`)."""
         pop = np.asarray(pop, dtype=np.int64)
         P, N = pop.shape
-        nE, nS = self.nE, self.nS
+        nE = self.nE
         fi = np.arange(N)
         E_idx = self.PE[fi, pop]                      # (P, N, Lmax)
-        S_idx = self.PS[fi, pop]                      # (P, N, Smax)
         Lmax = E_idx.shape[2]
 
         # tải mỗi cạnh của từng cá thể
@@ -249,22 +199,6 @@ class FitnessEvaluator:
 
         D = delay / self.d_ref
         C = cong
-        En = self.E[fi, pop]
-
-        # pin: tiêu thụ do các luồng GA trên cạnh có vệ tinh phát
-        tx = np.zeros((P, nS + 1))
-        has_sat = self.edge_tx_sat >= 0
-        if has_sat.any():
-            cols = self.edge_tx_sat[has_sat]
-            for_sat = load[:, has_sat]
-            flat_s = (np.arange(P)[:, None] * (nS + 1) + cols[None, :]).ravel()
-            tx = np.bincount(flat_s, weights=for_sat.ravel(), minlength=P * (nS + 1)).reshape(P, nS + 1)
-        after = self.bat_avail - tx[:, :nS] * self.j_per_bps
-        deficit = np.maximum(self.bat_safe - after, 0.0)
-        bat_pen_v = np.where(deficit > 0, 1.0 + deficit / self.bat_cap, 0.0)
-        bat_pen_v = np.hstack([bat_pen_v, pad])
-        Smax = S_idx.shape[2]
-        n_bat = np.take_along_axis(bat_pen_v, S_idx.reshape(P, N * Smax), axis=1).reshape(P, N, Smax).sum(axis=2)
 
         bounded = np.isfinite(self.max_delay_s)
         md = np.where(bounded, self.max_delay_s, 1.0)
@@ -272,8 +206,8 @@ class FitnessEvaluator:
         pen_qos = np.where(viol, 1.0 + (delay - md) / md, 0.0)
 
         p = self.params
-        obj = self.W[:, 0] * D + self.W[:, 1] * C + self.W[:, 2] * En
-        pen = p.pen_qos * pen_qos + p.pen_overflow * n_ov + p.pen_battery * n_bat
+        obj = self.W[:, 0] * D + self.W[:, 1] * C
+        pen = p.pen_qos * pen_qos + p.pen_overflow * n_ov
         if self.current_idx is not None:
             moved = (self.current_idx >= 0)[None, :] & (pop != self.current_idx[None, :])
             pen = pen + self.reroute_penalty * moved
@@ -281,8 +215,8 @@ class FitnessEvaluator:
         if not details:
             return fit
         return fit, {
-            "delay_s": delay, "D": D, "C": C, "E": En,
-            "pen_qos": pen_qos, "n_overflow": n_ov, "n_low_battery": n_bat,
+            "delay_s": delay, "D": D, "C": C,
+            "pen_qos": pen_qos, "n_overflow": n_ov,
             "objective": obj.sum(axis=1), "penalty": pen.sum(axis=1),
         }
 
@@ -370,5 +304,5 @@ def run_ga(evaluator: FitnessEvaluator, rng: np.random.Generator,
                     timed_out=timed_out, runtime_s=time.perf_counter() - t0)
 
 
-__all__ = ["GAParams", "FitnessEvaluator", "GAResult", "run_ga", "horizon_s", "is_critical",
+__all__ = ["GAParams", "FitnessEvaluator", "GAResult", "run_ga", "is_critical",
            "priority_weights"]

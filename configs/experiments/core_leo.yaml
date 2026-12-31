@@ -1,17 +1,6 @@
-# Kịch bản CORE-LEO: bật vùng tối (eclipse) + ngắt vệ tinh cạn pin để tạo đánh đổi Trễ - Nghẽn - Pin.
+# Kịch bản CORE-LEO: chòm 66 vệ tinh có điểm nóng, tạo đánh đổi Trễ - Nghẽn.
 constellation:
   source: walker_fallback
-
-energy:
-  battery_capacity_j: 5000
-  initial_soc: 0.85
-  safe_soc: 0.25
-  tx_energy_j_per_mb: 0.12
-  charge_j_per_slot: 6.0
-  eclipse_enabled: true
-  sun_dir: [1.0, 0.0, 0.0]
-  shutdown_soc: 0.15
-  recover_soc: 0.25
 
 traffic:
   hotspots:

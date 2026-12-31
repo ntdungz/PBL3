@@ -40,13 +40,6 @@ queue:
     # trước (không đẩy gói đã xếp hàng ra). Lớp của luồng: request.priority ≻ info["queue_priority"]
     # của policy (chu kỳ hiện tại) ≻ service_class.
 
-energy:
-  battery_capacity_j: 10000
-  initial_soc: 1.0
-  safe_soc: 0.2             # ngưỡng an toàn
-  tx_energy_j_per_mb: 0.1   # ≈ máy phát 8 W ở 80 Mbps
-  charge_j_per_slot: 4.0    # ≈ mức tiêu thụ trung bình mỗi vệ tinh ở load_scale 1
-
 traffic:
   arrival_rate_per_s: 2.0   # Poisson
   load_scale: 1.0           # nhân hệ số để quét tải
@@ -87,8 +80,6 @@ ga:
   elitism: 2
   seed_shortest: true       # cá thể khởi tạo đầu tiên = mọi luồng đi ứng viên 0 (đường DQ ngắn nhất)
   time_limit_s: 5.0         # giới hạn thời gian mỗi lần route() (gồm sinh ứng viên); null = không giới hạn
-  horizon_s: null           # khoảng thời gian tính năng lượng/pin; null = sim.decision_epoch_s
-  energy_soc_floor: 0.01    # kẹp SoC dưới khi tính B_cap/B trong thành phần năng lượng
   congestion_mode: max_util # max_util (C = max mức nghẽn trên đường) | excess (tổng phần vượt ngưỡng)
   congestion_excess_threshold: null  # ngưỡng θ cho excess; null = queue.congestion_threshold
   # hybrid:                 # GA lai (memetic), mặc định tắt hết = GA thuần; để dạng ghi chú cho config_hash không đổi
@@ -104,7 +95,6 @@ ga:
   penalty:                  # hạ 100 → 10 (GA-Fixed không đổi trong phạm vi nhiễu, phạt bớt lấn át trọng số)
     qos_violation: 10.0
     queue_overflow: 10.0
-    low_battery: 10.0
 
 routing_baselines:          # baseline gán đơn giản trên cùng ứng viên + fitness (routing/simple_assign.py)
   greedy:
@@ -114,12 +104,12 @@ routing_baselines:          # baseline gán đơn giản trên cùng ứng viên
     min_improvement: 1.0e-9
 
 weights:
-  w_min: 0.05
+  w_min: 0.1                # hai trọng số tổng bằng 1 nên w_min = 1 - w_max
   w_max: 0.9
   default:                  # dùng cho FixedWeights và khi LLM fallback
-    delay_sensitive:     {delay: 0.7, congestion: 0.2, energy: 0.1}
-    bandwidth_sensitive: {delay: 0.2, congestion: 0.6, energy: 0.2}
-    best_effort:         {delay: 0.2, congestion: 0.3, energy: 0.5}
+    delay_sensitive:     {delay: 0.78, congestion: 0.22}
+    bandwidth_sensitive: {delay: 0.25, congestion: 0.75}
+    best_effort:         {delay: 0.4, congestion: 0.6}
 
 rule_based:                 # luật Reflection của STR-Agent
   q_hot: 5                  # nghẽn nặng nếu queue_mean >= q_hot ...

@@ -25,7 +25,7 @@ def test_registry_has_core_methods() -> None:
 
 
 def test_grid_method_and_expand() -> None:
-    w = {s: {"delay": 0.9, "congestion": 0.05, "energy": 0.05} for s in default_weights(load_cfg())}
+    w = {s: {"delay": 0.9, "congestion": 0.1} for s in default_weights(load_cfg())}
     cfg = load_cfg() | {"experiment": {"weight_grid": {"default": None, "d90": w}}}
     _, pol = make_method(GRID_PREFIX + "d90", cfg, 1)
     got, info = pol.decide({}, [], [])
@@ -46,7 +46,7 @@ def test_build_config_merge_order() -> None:
     spec = RunSpec("GA-KNN", 2.5, 7, "core_leo", "t", {"ga": {"population": 10}})
     cfg = build_config(spec)
     assert cfg["seed"] == 7 and cfg["traffic"]["load_scale"] == 2.5
-    assert cfg["ga"]["population"] == 10 and cfg["energy"]["eclipse_enabled"]
+    assert cfg["ga"]["population"] == 10 and cfg["queue"]["priority"]["n_classes"] == 3
     with pytest.raises(FileNotFoundError):
         build_config(RunSpec("GA-KNN", 1, 1, "không_có_kịch_bản"))
 

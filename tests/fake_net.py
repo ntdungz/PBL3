@@ -4,7 +4,7 @@
   liên kết cùng mặt phẳng (vòng) + liên kết sang mặt phẳng kề (không nối qua "đường may"
   giữa mặt phẳng cuối và đầu, giống Iridium).
 - 3–5 trạm mặt đất, mỗi trạm nối với `gs_links` vệ tinh gần nhất (không xét góc ngẩng).
-- Tiện ích: tạo vùng nghẽn, đặt pin thấp, xóa nút hỏng, sinh luồng, tóm tắt trạng thái giả.
+- Tiện ích: tạo vùng nghẽn, xóa nút hỏng, sinh luồng, tóm tắt trạng thái giả.
 
 Đây KHÔNG phải mô phỏng; chỉ là dữ liệu thử có đủ thuộc tính theo core/types.py.
 """
@@ -69,8 +69,6 @@ def build_fake_net(cfg: dict | None = None, *, num_planes: int | None = None,
     isl = float(cfg["links"]["isl_rate_mbps"]) * 1e6
     gsl = float(cfg["links"]["gsl_rate_mbps"]) * 1e6
     qcap = int(cfg["queue"]["capacity_packets"])
-    bcap = float(cfg["energy"]["battery_capacity_j"])
-    soc0 = float(cfg["energy"]["initial_soc"])
 
     g = nx.DiGraph()
     pos: dict[str, np.ndarray] = {}
@@ -83,7 +81,7 @@ def build_fake_net(cfg: dict | None = None, *, num_planes: int | None = None,
             z = r_orb * math.sin(u) * math.sin(inc)
             n = sat_node(p * S + s)
             pos[n] = np.array([x, y, z])
-            g.add_node(n, kind="sat", battery_j=bcap * soc0, battery_cap_j=bcap, plane=p, slot=s)
+            g.add_node(n, kind="sat", plane=p, slot=s)
 
     def d(a: str, b: str) -> float:
         return float(np.linalg.norm(pos[a] - pos[b]))
@@ -101,7 +99,7 @@ def build_fake_net(cfg: dict | None = None, *, num_planes: int | None = None,
     for city, (lat, lon) in (cities or DEFAULT_CITIES).items():
         gn = gs_node(city)
         pos[gn] = _ecef(lat, lon, R_EARTH_M)
-        g.add_node(gn, kind="gs", battery_j=float("inf"), battery_cap_j=float("inf"))
+        g.add_node(gn, kind="gs")
         for s in sorted(sats, key=lambda n: d(gn, n))[:gs_links]:
             _add_link(g, gn, s, "gsl", d(gn, s), gsl, qcap)
 
@@ -129,12 +127,6 @@ def congest(net: FakeNet, sats: list[str], *, queue_pkts: float | None = None,
                 a["background_load_bps"] = float(background_load_bps)
             if util is not None:
                 a["background_load_bps"] = float(util) * a["rate_bps"]
-
-
-def set_battery(net: FakeNet, sats: list[str], soc: float) -> None:
-    for s in sats:
-        nd = net.graph.nodes[s]
-        nd["battery_j"] = soc * nd["battery_cap_j"]
 
 
 def fail_nodes(net: FakeNet, sats: list[str]) -> None:
@@ -177,14 +169,11 @@ def fake_state(net: FakeNet) -> dict:
     hot = int(cfg["queue"]["hot_queue_packets"])
     thr = float(cfg["queue"]["congestion_threshold"])
     n_cong = sum(1 for _, _, a in g.edges(data=True) if a["queue_pkts"] / a["queue_cap_pkts"] >= thr)
-    safe = float(cfg["energy"]["safe_soc"])
-    n_low = sum(1 for s in sats if g.nodes[s]["battery_j"] < safe * g.nodes[s]["battery_cap_j"])
     return {
         "queue_mean": float(q.mean()) if len(q) else 0.0,
         "queue_p90": float(np.percentile(q, 90)) if len(q) else 0.0,
         "n_hot_sats": int((q > hot).sum()),
         "n_congested_links": n_cong,
-        "n_low_battery_sats": n_low,
         "n_failed_nodes": int(getattr(net, "failed", 0)),
         "load_ratio": float(np.mean([a["background_load_bps"] / a["rate_bps"] for _, _, a in g.edges(data=True)])),
     }

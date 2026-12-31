@@ -13,9 +13,9 @@ from sim.config import load_config
 from weights.fixed import FixedWeights
 from weights.llm_policy import LLMWeights, Retriever, is_anomalous
 
-W = {"delay_sensitive": {"delay": 0.5, "congestion": 0.4, "energy": 0.1},
-     "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.8, "energy": 0.1},
-     "best_effort": {"delay": 0.2, "congestion": 0.3, "energy": 0.5}}
+W = {"delay_sensitive": {"delay": 0.55, "congestion": 0.45},
+     "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.9},
+     "best_effort": {"delay": 0.4, "congestion": 0.6}}
 QP = {"delay_sensitive": 0, "bandwidth_sensitive": 1, "best_effort": 2}
 GOOD = json.dumps({"rationale": "ISL nóng: tăng congestion cho bandwidth.", "weights": W,
                    "queue_priority": QP})
@@ -45,7 +45,7 @@ def test_good_output() -> None:
     w, info = _decide(LLMWeights(_cfg(), c))
     assert INFO_KEYS <= set(info) and not info["fallback"] and info["called"]
     assert info["latency_ms"] == 777.0 and info["errors"] == [] and "ISL" in info["reasoning"]
-    assert w["bandwidth_sensitive"]["congestion"] == pytest.approx(0.8)
+    assert w["bandwidth_sensitive"]["congestion"] == pytest.approx(0.9)
     assert "queue_priority" not in info                      # control_priority tắt
     _, _, schema = c.calls[0]
     assert "queue_priority" not in schema["properties"]
@@ -63,7 +63,7 @@ def test_control_priority_bad_priority_keeps_weights() -> None:
     bad = json.dumps({"rationale": "", "weights": W, "queue_priority": {**QP, "best_effort": 9}})
     w, info = _decide(LLMWeights(_cfg(control_priority=True), FakeClient(bad)))
     assert not info["fallback"] and "queue_priority" not in info and info["errors"]
-    assert w["bandwidth_sensitive"]["congestion"] == pytest.approx(0.8)
+    assert w["bandwidth_sensitive"]["congestion"] == pytest.approx(0.9)
 
 
 @pytest.mark.parametrize("script", [

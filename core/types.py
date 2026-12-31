@@ -15,9 +15,9 @@ import networkx as nx
 ServiceType = Literal["delay_sensitive", "bandwidth_sensitive", "best_effort"]
 SERVICE_TYPES: tuple[ServiceType, ...] = ("delay_sensitive", "bandwidth_sensitive", "best_effort")
 
-WEIGHT_KEYS: tuple[str, ...] = ("delay", "congestion", "energy")
+WEIGHT_KEYS: tuple[str, ...] = ("delay", "congestion")
 Weights = dict[ServiceType, dict[str, float]]
-"""Ví dụ: {"delay_sensitive": {"delay": 0.7, "congestion": 0.2, "energy": 0.1}, ...}"""
+"""Ví dụ: {"delay_sensitive": {"delay": 0.78, "congestion": 0.22}, ...}"""
 
 
 @dataclass
@@ -71,8 +71,6 @@ class NetworkView(Protocol):
 
     Thuộc tính nút (bắt buộc):
         kind            "sat" | "gs"
-        battery_j       năng lượng pin hiện tại (J); trạm mặt đất: float("inf")
-        battery_cap_j   dung lượng pin (J); trạm mặt đất: float("inf")
 
     Thuộc tính cạnh u->v (bắt buộc; hàng đợi nằm ở u, chứa gói chờ gửi sang v):
         kind                   "isl" | "gsl"

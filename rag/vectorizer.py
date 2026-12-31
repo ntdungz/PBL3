@@ -12,7 +12,6 @@ STATE_NUM_KEYS: tuple[str, ...] = (
     "queue_p90",
     "n_hot_sats",
     "n_congested_links",
-    "n_low_battery_sats",
     "n_failed_nodes",
     "load_ratio",
     "recent_loss_rate",
@@ -21,7 +20,7 @@ STATE_NUM_KEYS: tuple[str, ...] = (
 
 
 def state_to_vector(state: dict) -> np.ndarray:
-    """Chuyển dict trạng thái mạng thành vector đặc trưng số 12 chiều."""
+    """Chuyển dict trạng thái mạng thành vector đặc trưng số 11 chiều."""
     vals = [float(state.get(k, 0.0) or 0.0) for k in STATE_NUM_KEYS]
     mix = state.get("service_mix") or {}
     vals.extend(float(mix.get(s, 0.0) or 0.0) for s in SERVICE_TYPES)

@@ -16,9 +16,9 @@ from weights.llm_policy import Retriever
 
 def test_qdrant_retriever_embedded_disk(tmp_path: Path) -> None:
     entries = [
-        {"id": "q-low", "description": "light", "state": {"load_ratio": 0.4, "n_low_battery_sats": 0},
+        {"id": "q-low", "description": "light", "state": {"load_ratio": 0.4, "n_failed_nodes": 0},
          "best_weights": SAMPLE_RETRIEVED[0]["best_weights"]},
-        {"id": "q-bat", "description": "eclipse low bat", "state": {"load_ratio": 1.1, "n_low_battery_sats": 18},
+        {"id": "q-fail", "description": "many failed nodes", "state": {"load_ratio": 1.1, "n_failed_nodes": 18},
          "best_weights": SAMPLE_RETRIEVED[0]["best_weights"]},
     ]
     db_dir = tmp_path / "qdrant_db"
@@ -29,9 +29,9 @@ def test_qdrant_retriever_embedded_disk(tmp_path: Path) -> None:
 
     # Mở lại từ đĩa (persistent) và truy vấn
     ret2 = QdrantRetriever(path=db_dir, collection="test_kb")
-    got = ret2.retrieve({"load_ratio": 1.05, "n_low_battery_sats": 16}, k=1)
+    got = ret2.retrieve({"load_ratio": 1.05, "n_failed_nodes": 16}, k=1)
     assert len(got) == 1
-    assert got[0]["id"] == "q-bat"
+    assert got[0]["id"] == "q-fail"
     ret2.close()
 
 

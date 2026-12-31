@@ -7,7 +7,7 @@ Mỗi khe k (thời điểm t):
      `summarize_state`, `policy.decide` (nếu có), rồi `router.route` cho MỌI luồng đang hoạt động;
      giữa chu kỳ: `router.route` một lần cho (luồng mới + luồng có đường bị đứt), trọng số hiện hành;
   4. trước mỗi lần route: `background_load_bps` = tải của các luồng không nằm trong lời gọi;
-  5. hàng đợi, năng lượng, metrics, log theo khe.
+  5. hàng đợi, metrics, log theo khe.
 Đếm đổi đường: mỗi lời gọi route ghi `n_prev_routed` (luồng đã có đường trước đó) và
 `n_changed` (trong số đó, đường mới khác đường cũ, kể cả mất đường) vào `route_calls`; slot_log có
 cột `n_path_changed`. Chỉ đếm, không ảnh hưởng mô phỏng.
@@ -27,9 +27,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from core.types import (
-    SERVICE_TYPES, EpochRecord, Flow, Router, Weights, WeightPolicy, gs_node, is_gs, sat_node,
+    SERVICE_TYPES, EpochRecord, Flow, Router, Weights, WeightPolicy, gs_node, is_gs,
 )
-from sim.energy import EnergyModel, sunlit_mask
 from sim.failures import FailureSchedule
 from sim.metrics import MetricsCollector
 from sim.network import Network
@@ -41,7 +40,7 @@ from topology import TopologyData, load_topology
 SLOT_LOG_KEYS = (
     "t", "n_active", "n_routed", "n_rerouted", "n_path_changed", "offered_mbps", "delivered_mbps", "loss_rate",
     "delay_ms", "queue_mean", "queue_p90", "n_hot_sats", "n_congested_links",
-    "n_low_battery_sats", "n_failed_nodes", "load_ratio", "mean_soc", "min_soc", "route_time_s",
+    "n_failed_nodes", "load_ratio", "route_time_s",
 )
 
 
@@ -84,12 +83,9 @@ class Engine:
         self.epoch_slots = max(1, int(round(float(cfg["sim"]["decision_epoch_s"]) / self.dt)))
         self.packet_bits = float(cfg["links"]["packet_size_bits"])
         self.pkt_mb = self.packet_bits / 1e6
-        self.j_per_mb = float(cfg["energy"]["tx_energy_j_per_mb"])
         self.iterations = int(cfg["queue"].get("loss_iterations", 3))
         self.allow_gs_transit = bool(cfg["sim"].get("allow_gs_transit", False))
-        self.energy = EnergyModel(cfg, self.net.battery_j)
         self.failures = FailureSchedule(cfg)
-        self._phys_failed_nodes: set[str] = set()
         self.metrics = MetricsCollector(cfg, self.flows)
 
         self.weights: Weights | None = None
@@ -191,13 +187,7 @@ class Engine:
 
         for k, t in enumerate(times):
             t = float(t)
-            fail_nodes, fail_links = self.failures.state_at(t)
-            self._phys_failed_nodes = fail_nodes
-            if self.energy.shutdown_soc > 0:
-                dep = {sat_node(i) for i in np.flatnonzero(self.energy.depleted_sats())}
-                fail = (fail_nodes | dep, fail_links)
-            else:
-                fail = (fail_nodes, fail_links)
+            fail = self.failures.state_at(t)
             if fail != last_fail:
                 net.set_failures(*fail)
                 last_fail = fail
@@ -272,29 +262,13 @@ class Engine:
         lost_q = np.zeros(n_a)
         delay = np.full(n_a, np.nan)
         hops = np.zeros(n_a)
-        energy_flow = np.zeros(n_a)
         delivered[r_idx] = res.delivered_pkts
         lost_q[r_idx] = res.lost_pkts
         delay[r_idx] = res.delay_s
         hops[r_idx] = [len(active[i].eids) for i in r_idx]
         lost_nr = np.where(routed, 0.0, offered)
 
-        # năng lượng: vệ tinh phát lượng gói đã nhận vào hàng đợi ở cạnh của nó
-        src_sat = net.edge_src_sat[res.entry_eid]
-        tx_mb_entry = np.where(src_sat >= 0, res.accepted_pkts_entry * self.pkt_mb, 0.0)
-        tx_mb_sat = np.bincount(src_sat[src_sat >= 0], weights=tx_mb_entry[src_sat >= 0],
-                                minlength=net.num_sats)
-        alive = net.alive_sats()
-        phys_alive = (np.array([n not in self._phys_failed_nodes for n in net.sat_names])
-                      if self._phys_failed_nodes else np.ones(net.num_sats, dtype=bool))
-        sunlit = (sunlit_mask(self.topo.sat_pos_m[k], self.energy.sun_dir)
-                  if self.energy.eclipse_enabled else None)
-        self.energy.step(tx_mb_sat, alive=phys_alive, sunlit=sunlit)
-        if len(r_idx):
-            energy_flow[r_idx] = np.bincount(res.entry_flow, weights=tx_mb_entry * self.j_per_mb,
-                                             minlength=len(r_idx))
-
-        self.metrics.record_slot(flow_ids, offered, delivered, lost_q, lost_nr, delay, hops, energy_flow,
+        self.metrics.record_slot(flow_ids, offered, delivered, lost_q, lost_nr, delay, hops,
                                  classes=classes)
 
         # số liệu cho summarize_state
@@ -312,7 +286,6 @@ class Engine:
             s.remaining_mb -= mb
 
         st = summarize_state(net, t)
-        soc = self.energy.soc()[alive] if alive.any() else np.zeros(1)
         tot_off, tot_dl = float(offered.sum()), float(delivered.sum())
         row = {
             "t": t, "n_active": n_a, "n_routed": int(routed.sum()), "n_rerouted": n_rerouted,
@@ -321,10 +294,10 @@ class Engine:
             "delivered_mbps": tot_dl * self.pkt_mb / self.dt,
             "loss_rate": 1.0 - tot_dl / tot_off if tot_off > 0 else 0.0,
             "delay_ms": w_delay / tot_dl * 1e3 if tot_dl > 0 else float("nan"),
-            "mean_soc": float(soc.mean()), "min_soc": float(soc.min()), "route_time_s": route_time,
+            "route_time_s": route_time,
         }
         for key in ("queue_mean", "queue_p90", "n_hot_sats", "n_congested_links",
-                    "n_low_battery_sats", "n_failed_nodes", "load_ratio"):
+                    "n_failed_nodes", "load_ratio"):
             row[key] = st[key]
         for key in SLOT_LOG_KEYS:
             log[key].append(row[key])
@@ -342,12 +315,6 @@ class Engine:
             "route_epoch_mean_s": float(epoch_rt.mean()) if epoch_rt.size else 0.0,
             "decide_calls": int(len(dt_)), "decide_total_s": float(dt_.sum()),
             "decide_mean_s": float(dt_.mean()) if dt_.size else 0.0,
-        }
-        soc = self.energy.soc()
-        summary["energy"] = {
-            "total_consumed_j": self.energy.total_consumed_j,
-            "mean_soc_end": float(soc.mean()), "min_soc_end": float(soc.min()),
-            "n_low_battery_end": self.energy.n_low_battery(self.net.alive_sats()),
         }
         summary["n_flows_generated"] = len(self.flows)
         if self.n_classes > 1:

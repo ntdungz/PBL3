@@ -8,7 +8,7 @@ cho GA; kết quả thật phải đo trên trình mô phỏng (sim/).
 
 Kịch bản:
     normal  không có nghẽn sẵn; tải chỉ đến từ các luồng được định tuyến.
-    hot     vùng nghẽn quanh một vệ tinh (hàng đợi + tải nền cao) và vài vệ tinh pin thấp.
+    hot     vùng nghẽn quanh một vệ tinh (hàng đợi + tải nền cao).
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from core.types import EpochRecord, Flow, NetworkView, sat_node
 from routing.dijkstra import MinDelayDijkstra, MinHopDijkstra, QueueAwareDijkstra
 from routing.ga_router import GARouter
 from routing.load_model import RoutesEval, evaluate_routes
-from tests.fake_net import FakeNet, build_fake_net, congest, fake_state, load_cfg, make_flows, sats_near, set_battery
+from tests.fake_net import FakeNet, build_fake_net, congest, fake_state, load_cfg, make_flows, sats_near
 from weights.fixed import FixedWeights
 from weights.rule_based import RuleBasedWeights
 
@@ -45,7 +45,6 @@ def make_scenario(cfg: dict, scenario: str, gs_links: int) -> FakeNet:
         center = sat_node(int(c["num_planes"]) // 2 * int(c["sats_per_plane"]) + 2)
         region = sats_near(net, center, 1)
         congest(net, region, queue_pkts=0.6 * cfg["queue"]["capacity_packets"], util=0.6)
-        set_battery(net, sats_near(net, sat_node(5), 1), 0.25)
     return net
 
 

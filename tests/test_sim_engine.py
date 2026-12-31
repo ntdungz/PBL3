@@ -224,13 +224,6 @@ def test_failure_triggers_reroute(topo) -> None:
     assert res.history[1]["state"]["n_failed_nodes"] == 22
 
 
-def test_energy_decreases_with_traffic(cfg, topo, flows) -> None:
-    res = run_simulation(cfg, MinDelayRouter(), None, topo=topo, flows=flows)
-    assert res.summary["energy"]["total_consumed_j"] > 0
-    assert res.summary["all"]["energy_eff_mb_per_j"] > 0
-    assert min(res.slot_log["min_soc"]) < 1.0
-
-
 # ---------------------------------------------------------------- summarize_state
 
 def test_summarize_state_keys_and_values(cfg, topo) -> None:
@@ -254,11 +247,10 @@ def test_summarize_state_keys_and_values(cfg, topo) -> None:
     assert st["n_hot_sats"] == 3 and st["n_congested_links"] == 3
     assert st["queue_mean"] == pytest.approx(3 * net.queue_cap_pkts / topo.num_sats, abs=1e-3)
     assert hot < net.queue_cap_pkts
-    net.battery_j[:5] = 0.0
     net.set_failures({"sat:1"}, set())
     net.refresh()
     st = summarize_state(net, 0.0)
-    assert st["n_failed_nodes"] == 1 and st["n_low_battery_sats"] == 4
+    assert st["n_failed_nodes"] == 1
 
 
 # ---------------------------------------------------------------- metrics
@@ -274,10 +266,10 @@ def test_metrics_aggregation(cfg) -> None:
     # khe 1: luồng 0 trễ 50 ms, luồng 1 mất 10%, luồng 2 không có đường
     m.record_slot(ids, np.array([100.0, 100.0, 100.0]), np.array([100.0, 90.0, 0.0]),
                   np.array([0.0, 10.0, 0.0]), np.array([0.0, 0.0, 100.0]),
-                  np.array([0.05, 0.04, np.nan]), np.array([4, 5, 0]), np.array([1.0, 1.0, 0.0]))
+                  np.array([0.05, 0.04, np.nan]), np.array([4, 5, 0]))
     # khe 2: luồng 0 trễ 150 ms
     m.record_slot(ids[:1], np.array([100.0]), np.array([100.0]), np.zeros(1), np.zeros(1),
-                  np.array([0.15]), np.array([4]), np.array([1.0]))
+                  np.array([0.15]), np.array([4]))
     s = m.summary(duration_s=2.0)
     ds = s["per_service"]["delay_sensitive"]
     assert ds["delay_ms"] == pytest.approx(100.0)
@@ -292,7 +284,6 @@ def test_metrics_aggregation(cfg) -> None:
     assert a["loss_rate"] == pytest.approx(110.0 / 400.0)
     pkt_mb = cfg["links"]["packet_size_bits"] / 1e6
     assert a["throughput_mbps"] == pytest.approx(290.0 * pkt_mb / 2.0)
-    assert a["energy_eff_mb_per_j"] == pytest.approx(290.0 * pkt_mb / 3.0)
     ep = m.epoch_metrics(2.0)
     assert ep["delay_sensitive"]["delay_ms"] == pytest.approx(100.0)
     assert m.epoch_metrics(4.0)["delay_sensitive"]["n_flows"] == 0           # đã reset

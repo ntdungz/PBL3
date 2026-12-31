@@ -28,7 +28,7 @@ PALETTE = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#7
 MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
 SCENARIO_ORDER = ["core_leo_telesat", "core_leo"]
 ALL_METRICS = ["loss_rate", "loss_rate_queue", "loss_rate_noroute", "delay_ms", "jitter_ms",
-               "throughput_mbps", "energy_eff_mb_per_j", "avg_hops", "qos_violation_rate"]
+               "throughput_mbps", "avg_hops", "qos_violation_rate"]
 SVC_METRICS = ["qos_violation_rate", "loss_rate", "delay_ms"]
 PLOTS = [  # (cột, nhãn trục y, hệ số nhân, log)
     ("loss_rate", "Mất gói (%)", 100, False),
@@ -40,7 +40,6 @@ PLOTS = [  # (cột, nhãn trục y, hệ số nhân, log)
     ("delay_sensitive.qos_violation_rate", "Vi phạm QoS delay_sensitive (%)", 100, False),
     ("bandwidth_sensitive.qos_violation_rate", "Vi phạm QoS bandwidth_sensitive (%)", 100, False),
     ("throughput_mbps", "Thông lượng (Mbps)", 1, False),
-    ("energy_eff_mb_per_j", "Hiệu quả năng lượng (Mb/J)", 1, False),
     ("avg_hops", "Số chặng TB", 1, False),
     ("route_mean_s", "Thời gian route() TB mỗi lời gọi (s)", 1, True),
     ("route_epoch_mean_s", "Thời gian route() đầu chu kỳ (s)", 1, True),
@@ -66,8 +65,7 @@ def run_row(d: dict) -> dict:
         row |= {f"{svc}.{m}": s["per_service"][svc].get(m) for m in SVC_METRICS}
     t = s["timing"]
     row |= {"route_mean_s": t["route_mean_s"], "route_epoch_mean_s": t["route_epoch_mean_s"],
-            "decide_mean_s": t["decide_mean_s"], "wall_s": d.get("wall_s"),
-            "n_low_battery_end": s["energy"]["n_low_battery_end"]}
+            "decide_mean_s": t["decide_mean_s"], "wall_s": d.get("wall_s")}
     ga = d.get("ga") or {}
     row |= {"ga_timed_out": ga.get("n_timed_out"), "ga_penalty_share": ga.get("epoch_penalty_share"),
             "frac_congested": (np.mean([bool(h["info"].get("congested")) for h in d["history"]])
@@ -204,7 +202,7 @@ def markdown_tables(agg: pd.DataFrame, metrics: list[tuple[str, str, float, int]
 
 TABLE_METRICS = [("loss_rate", "Mất gói (%)", 100, 2), ("loss_rate_queue", "Mất gói do tràn (%)", 100, 2),
                  ("qos_violation_rate", "Vi phạm QoS (% luồng)", 100, 1), ("delay_ms", "Độ trễ (ms)", 1, 1),
-                 ("energy_eff_mb_per_j", "Mb/J", 1, 3), ("avg_hops", "Số chặng", 1, 2),
+                 ("avg_hops", "Số chặng", 1, 2),
                  ("route_mean_s", "Thời gian route() TB (ms)", 1000, 1)]
 
 

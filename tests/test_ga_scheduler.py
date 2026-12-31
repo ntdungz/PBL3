@@ -11,12 +11,12 @@ from routing.candidates import CandidateGenerator
 from routing.dijkstra import MinDelayDijkstra
 from routing.ga_router import GARouter
 from routing.load_model import evaluate_routes
-from tests.fake_net import build_fake_net, congest, load_cfg, make_flows, set_battery
+from tests.fake_net import build_fake_net, congest, load_cfg, make_flows
 from weights.base import default_weights
 
 
-def uniform_weights(delay: float, congestion: float, energy: float) -> dict:
-    return {s: {"delay": delay, "congestion": congestion, "energy": energy} for s in SERVICE_TYPES}
+def uniform_weights(delay: float, congestion: float) -> dict:
+    return {s: {"delay": delay, "congestion": congestion} for s in SERVICE_TYPES}
 
 
 def test_best_fitness_never_increases() -> None:
@@ -68,7 +68,6 @@ def test_ga_balances_bottleneck_better_than_min_delay() -> None:
 
 def _weights_scenario():
     cfg = load_cfg()
-    cfg["ga"]["horizon_s"] = 1.0           # tách riêng đánh đổi trễ / nghẽn khỏi phạt pin
     net = build_fake_net(cfg, gs_links=3)
     flows = make_flows(net, 6, seed=3, service="delay_sensitive", pairs=[("Hanoi", "London")])
     p = MinDelayDijkstra(cfg).route(net, flows, None)[0]
@@ -81,41 +80,14 @@ def test_weights_steer_route_choice() -> None:
     net, flows = _weights_scenario()
     L = net.cfg["links"]["packet_size_bits"]
     res = {}
-    for name, w in {"delay": uniform_weights(0.9, 0.05, 0.05),
-                    "cong": uniform_weights(0.05, 0.9, 0.05)}.items():
+    for name, w in {"delay": uniform_weights(0.9, 0.1),
+                    "cong": uniform_weights(0.1, 0.9)}.items():
         routes = GARouter(net.cfg).route(net, flows, w)
         ev = evaluate_routes(net, flows, routes)
         free = np.mean([path_delay_s(net.graph, p, L, with_queue=False) for p in routes.values()])
         res[name] = (ev.max_util, free)
     assert res["cong"][0] < res["delay"][0]      # tăng congestion → né nghẽn
     assert res["delay"][1] < res["cong"][1]      # tăng delay → đường ngắn hơn
-
-
-def test_energy_weight_avoids_low_battery() -> None:
-    cfg = load_cfg()
-    cfg["ga"]["horizon_s"] = 1.0
-    net = build_fake_net(cfg, gs_links=3)
-    flows = make_flows(net, 4, seed=3, service="best_effort", pairs=[("Hanoi", "London")])
-    p = MinDelayDijkstra(cfg).route(net, flows, None)[0]
-    low = [n for n in p if n.startswith("sat:")][1:-1]
-    set_battery(net, low, 0.25)            # trên safe_soc, nên không bị phạt, chỉ đắt năng lượng
-    used = {}
-    for name, w in {"delay": uniform_weights(0.9, 0.05, 0.05),
-                    "energy": uniform_weights(0.05, 0.05, 0.9)}.items():
-        routes = GARouter(cfg).route(net, flows, w)
-        used[name] = sum(len(set(r) & set(low)) for r in routes.values())
-    assert used["energy"] < used["delay"]
-
-
-def test_low_battery_penalty() -> None:
-    net = build_fake_net(gs_links=3)
-    flows = make_flows(net, 2, seed=3, service="best_effort", pairs=[("Hanoi", "London")])
-    cands = CandidateGenerator(net.cfg).for_flows(net, flows)
-    sats0 = [n for n in cands[0][0] if n.startswith("sat:")][1:-1]
-    set_battery(net, sats0, 0.1)           # dưới safe_soc
-    ev = FitnessEvaluator(net, flows, cands, default_weights(net.cfg), net.cfg)
-    _, d = ev.evaluate(np.array([[0, 0]]), details=True)
-    assert d["n_low_battery"][0, 0] >= len(sats0)
 
 
 def test_qos_penalty_applied() -> None:

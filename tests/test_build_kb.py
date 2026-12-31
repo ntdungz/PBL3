@@ -10,7 +10,7 @@ def test_build_kb_entries_smoke() -> None:
         "sim": {"duration_s": 40, "decision_epoch_s": 20},
         "ga": {"population": 10, "generations": 5},
     })
-    cands = {"default": WEIGHT_CANDIDATES["default"], "energy90": WEIGHT_CANDIDATES["energy90"]}
+    cands = {"default": WEIGHT_CANDIDATES["default"], "cong90": WEIGHT_CANDIDATES["cong90"]}
     entries = build_kb_entries(cfg, loads=[1.0], seeds=[101], candidates=cands)
     assert len(entries) == 2
     for e in entries:

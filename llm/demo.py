@@ -13,7 +13,7 @@ from llm.prompts import build_system_prompt, build_user_prompt, decision_schema,
 from sim.config import load_config
 
 SAMPLE_STATE = {"queue_mean": 6.2, "queue_p90": 18.0, "n_hot_sats": 9, "n_congested_links": 14,
-                "n_low_battery_sats": 0, "n_failed_nodes": 1, "load_ratio": 1.18,
+                "n_failed_nodes": 1, "load_ratio": 1.18,
                 "service_mix": {"delay_sensitive": 0.31, "bandwidth_sensitive": 0.27,
                                 "best_effort": 0.42},
                 "recent_loss_rate": 0.041, "recent_delay_ms": 92.5}
@@ -35,9 +35,9 @@ def _metrics(delay: float, loss: float, viol: float, n: int, mbps: float) -> dic
 
 SAMPLE_HISTORY: list[EpochRecord] = [
     EpochRecord(t=60.0 * (i + 1), state={**SAMPLE_STATE, "load_ratio": 1.0 + 0.08 * i},
-                weights={"delay_sensitive": {"delay": 0.7, "congestion": 0.2, "energy": 0.1},
-                         "bandwidth_sensitive": {"delay": 0.2, "congestion": 0.6, "energy": 0.2},
-                         "best_effort": {"delay": 0.2, "congestion": 0.3, "energy": 0.5}},
+                weights={"delay_sensitive": {"delay": 0.78, "congestion": 0.22},
+                         "bandwidth_sensitive": {"delay": 0.25, "congestion": 0.75},
+                         "best_effort": {"delay": 0.4, "congestion": 0.6}},
                 metrics={"delay_sensitive": _metrics(88 + 4 * i, 0.03, 0.12 + 0.03 * i, 30, 58),
                          "bandwidth_sensitive": _metrics(95, 0.05 + 0.01 * i, 0.3, 26, 470),
                          "best_effort": _metrics(90, 0.04, 0.0, 40, 190)},
@@ -49,9 +49,9 @@ SAMPLE_RETRIEVED = [
     {"id": "kb-0017", "description": "Load 2, one failed satellite, hot links over the Pacific; "
      "raising congestion weight for bandwidth flows cut loss by 1.1 points.",
      "state": {"load_ratio": 1.12, "n_congested_links": 12, "n_failed_nodes": 1},
-     "best_weights": {"delay_sensitive": {"delay": 0.6, "congestion": 0.3, "energy": 0.1},
-                      "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.8, "energy": 0.1},
-                      "best_effort": {"delay": 0.2, "congestion": 0.4, "energy": 0.4}},
+     "best_weights": {"delay_sensitive": {"delay": 0.67, "congestion": 0.33},
+                      "bandwidth_sensitive": {"delay": 0.1, "congestion": 0.9},
+                      "best_effort": {"delay": 0.33, "congestion": 0.67}},
      "metrics": {"loss_rate": 0.031, "qos_violation_rate": 0.11}},
 ]
 

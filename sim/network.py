@@ -39,14 +39,13 @@ class Network:
         self.slot: int = -1
         self.graph: nx.DiGraph = nx.DiGraph()
 
-        c, links, q, en = cfg["constellation"], cfg["links"], cfg["queue"], cfg["energy"]
+        c, links, q = cfg["constellation"], cfg["links"], cfg["queue"]
         self.num_sats = topo.num_sats
         self.num_gs = topo.num_gs
         self.num_isl = len(topo.isl_pairs)
         self.packet_bits = float(links["packet_size_bits"])
         self.min_elevation_deg = float(c["min_elevation_deg"])
         self.queue_cap_pkts = float(q["capacity_packets"])
-        self.battery_cap_j = float(en["battery_capacity_j"])
 
         self.sat_names = [sat_node(i) for i in range(self.num_sats)]
         self.gs_names = [gs_node(name) for name in topo.gs_names]
@@ -70,7 +69,7 @@ class Network:
         self.eid_of: dict[tuple[str, str], int] = {(u, v): i for i, (u, v) in enumerate(zip(src, dst))}
         self.edge_is_isl = np.zeros(self.n_eids, dtype=bool)
         self.edge_is_isl[: 2 * e_isl] = True
-        # vệ tinh phát trên cạnh (để trừ năng lượng / đếm hàng đợi vệ tinh); -1 nếu phát từ GS
+        # vệ tinh phát trên cạnh (để đếm hàng đợi vệ tinh); -1 nếu phát từ GS
         self.edge_src_sat = np.full(self.n_eids, -1, dtype=np.int64)
         self.edge_src_sat[0: 2 * e_isl: 2] = topo.isl_pairs[:, 0]
         self.edge_src_sat[1: 2 * e_isl: 2] = topo.isl_pairs[:, 1]
@@ -86,7 +85,6 @@ class Network:
         self.queue_by_class = np.zeros((self.n_eids, self.n_classes)) if self.n_classes > 1 else None
         self.distance_m = np.zeros(self.n_eids)
         self.edge_active = np.zeros(self.n_eids, dtype=bool)
-        self.battery_j = np.full(self.num_sats, self.battery_cap_j * float(en["initial_soc"]))
         self.failed_nodes: set[str] = set()
         self.failed_links: set[frozenset[str]] = set()
         self.dropped_on_removal_pkts: float = 0.0     # gói bị xóa khi cạnh biến mất
@@ -98,11 +96,9 @@ class Network:
         self._gs_up = gs_up_vectors(topo.gs_latlon_deg)
 
         for i, name in enumerate(self.sat_names):
-            self.graph.add_node(name, kind="sat", index=i, plane=topo.plane_of(i),
-                                battery_j=float(self.battery_j[i]), battery_cap_j=self.battery_cap_j)
+            self.graph.add_node(name, kind="sat", index=i, plane=topo.plane_of(i))
         for g, name in enumerate(self.gs_names):
-            self.graph.add_node(name, kind="gs", index=g, city=topo.gs_names[g],
-                                battery_j=float("inf"), battery_cap_j=float("inf"))
+            self.graph.add_node(name, kind="gs", index=g, city=topo.gs_names[g])
         self.set_slot(0)
 
     # ------------------------------------------------------------------ tính trước
@@ -200,23 +196,17 @@ class Network:
     def _add_node(self, name: str) -> None:
         if name.startswith("sat:"):
             i = self.node_index[name]
-            self.graph.add_node(name, kind="sat", index=i, plane=self.topo.plane_of(i),
-                                battery_j=float(self.battery_j[i]), battery_cap_j=self.battery_cap_j)
+            self.graph.add_node(name, kind="sat", index=i, plane=self.topo.plane_of(i))
         else:
             g = self.node_index[name]
-            self.graph.add_node(name, kind="gs", index=g, city=self.topo.gs_names[g],
-                                battery_j=float("inf"), battery_cap_j=float("inf"))
+            self.graph.add_node(name, kind="gs", index=g, city=self.topo.gs_names[g])
 
     def sync_attrs(self) -> None:
-        """Ghi hàng đợi, tải, pin từ mảng numpy vào thuộc tính đồ thị."""
+        """Ghi hàng đợi, tải từ mảng numpy vào thuộc tính đồ thị."""
         q, load = self.queue_pkts, self.stats.edge_load_bps
         for eid, d in self._edata.items():
             d["queue_pkts"] = float(q[eid])
             d["load_bps"] = float(load[eid])
-        nodes = self.graph.nodes
-        for i, name in enumerate(self.sat_names):
-            if name in nodes:
-                nodes[name]["battery_j"] = float(self.battery_j[i])
 
     def set_background_load(self, load_bps: np.ndarray) -> None:
         """Đặt `background_load_bps` cho mọi cạnh đang hoạt động (engine gọi trước route())."""
